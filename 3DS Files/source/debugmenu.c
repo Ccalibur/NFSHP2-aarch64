@@ -467,7 +467,7 @@ static void valueText(int row, char* out, size_t cap)
             ct = sSet.car >= 0 ? cartypeinfo_get(sSet.car) : NULL;
             if (ct)
                 snprintf(out, cap, "%s",
-                         ct->pCarSpecs ? tr(ct->pCarSpecs->FullName,
+                         ct->pCarSpecs ? tr(cartypeinfo_specs(ct)->FullName,
                                             ct->CarTypeName)
                                        : ct->CarTypeName);
             break;

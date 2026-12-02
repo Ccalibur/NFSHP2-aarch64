@@ -33,7 +33,7 @@
 // 1848 bytes on the PS2: a bTList<AcidEmitter> for each effect and
 // terrain, effect-major, `bMalloc(1848, "TerrainEffectEmitters", 0, 16)`.
 typedef struct TerrainEffectEmitters {
-    bNode Lists[NUM_TERRAIN_EFFECTS][NUM_TERRAIN_TYPES];
+    bNode32 Lists[NUM_TERRAIN_EFFECTS][NUM_TERRAIN_TYPES];
 } TerrainEffectEmitters;
 
 #if UINTPTR_MAX == 0xFFFFFFFFu

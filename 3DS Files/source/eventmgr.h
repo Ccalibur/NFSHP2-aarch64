@@ -62,11 +62,11 @@ typedef struct EventTrigger {
 // EventTriggerPack, 24 bytes (type#263): the header chunk's payload. The
 // loader fills the two pointers.
 typedef struct EventTriggerPack {
-    bNode         Node;                 //  0
+    bNode32       Node;                 //  0
     int32_t       Version;              //  8  1
     int32_t       NumEventTriggers;     // 12
-    vAABBTree    *EventTree;            // 16
-    EventTrigger *EventTriggerArray;    // 20
+    uint32_t      EventTree;            // 16  vAABBTree *
+    uint32_t      EventTriggerArray;    // 20  EventTrigger *
 } EventTriggerPack;
 
 // emEvent, 36 bytes (type#284). The queue's links, then what a handler
@@ -107,11 +107,13 @@ typedef struct emEventManagerStats {
     int32_t EventHandlersHighWaterMark; // 16
 } emEventManagerStats;
 
+typedef char eventmgr_disc_layout_check[
+    (sizeof(EventTrigger) == 32 && sizeof(EventTriggerPack) == 24
+     && offsetof(EventTriggerPack, EventTree) == 16) ? 1 : -1];
+
 #if UINTPTR_MAX == 0xffffffffu
 typedef char eventmgr_layout_check[
-    (sizeof(EventTrigger) == 32 && sizeof(EventTriggerPack) == 24
-     && offsetof(EventTriggerPack, EventTree) == 16
-     && sizeof(emEvent) == 36 && offsetof(emEvent, pEventTrigger) == 16
+    (sizeof(emEvent) == 36 && offsetof(emEvent, pEventTrigger) == 16
      && offsetof(emEvent, CarPtr) == 20
      && sizeof(emEventHandler) == 24
      && sizeof(emEventManagerStats) == 20) ? 1 : -1];
@@ -124,8 +126,8 @@ typedef char eventmgr_layout_check[
 #define EM_MAX_TRIGGERED_EVENTS 40
 extern BSlotPool           *EventSlotPool;              // 60 of 36 bytes
 extern BSlotPool           *EventHandlerSlotPool;       // 20 of 24 bytes
-extern bNode                EmptyEventTriggerPackList;
-extern bNode                EventTriggerPackList;
+extern bNode32              EmptyEventTriggerPackList;
+extern bNode32              EventTriggerPackList;
 extern bNode                EventHandlerList;
 extern bNode                MasterEventQueue;
 extern bNode               *CurrentEventQueue;

@@ -667,7 +667,7 @@ static void live_split_status(struct Player *p, Race *race,
         const char *s;
 
         if ((WorldTimeFrames / 500) & 1)
-            s = hud_translate(car->pCarTypeInfo->pCarSpecs->ShortName);
+            s = hud_translate(cartypeinfo_specs(car->pCarTypeInfo)->ShortName);
         else if (c == rc)
             s = p->PlayerSettings.PlayerName;
         else

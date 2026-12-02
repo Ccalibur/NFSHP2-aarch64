@@ -69,7 +69,7 @@ typedef struct vAABB {
 
 // vAABBTree, 16 bytes (type#2328); the nodes follow it in the chunk.
 typedef struct vAABBTree {
-    vAABB   *NodeArray;                 //  0
+    uint32_t NodeArray;                 //  0  vAABB *
     int16_t  NumLeafNodes;              //  4
     int16_t  NumParentNodes;            //  6
     int16_t  TotalNodes;                //  8
@@ -80,28 +80,28 @@ typedef struct vAABBTree {
 // eLightPack, 28 bytes (type#4522): the 0x34016 child, which the loader
 // fills in from the other two.
 typedef struct eLightPack {
-    bNode      Node;                    //  0
+    bNode32    Node;                    //  0
     uint32_t   Version;                 //  8  1
-    vAABBTree *LightTree;               // 12
+    uint32_t   LightTree;               // 12  vAABBTree *
     uint32_t   NumTreeNodes;            // 16
-    eLight    *LightArray;              // 20
+    uint32_t   LightArray;              // 20  eLight *
     uint32_t   NumLights;               // 24
 } eLightPack;
 
 // eLightFlarePackHeader, 64 bytes (type#4560).
 typedef struct eLightFlarePackHeader {
-    bNode    Node;                      //  0
+    bNode32  Node;                      //  0
     uint32_t Version;                   //  8  1
     uint32_t NameHash;                  // 12
     char     Name[32];                  // 16
     uint32_t NumLightFlares;            // 48
     uint32_t pad;                       // 52
-    bNode    LightFlareList;            // 56
+    bNode32  LightFlareList;            // 56
 } eLightFlarePackHeader;
 
 // eLightFlare, 80 bytes (type#4543).
 typedef struct eLightFlare {
-    bNode    Node;                      //  0
+    bNode32  Node;                      //  0
     uint32_t NameHash;                  //  8
     int8_t   Enabled;                   // 12
     int8_t   Type;                      // 13
@@ -162,7 +162,7 @@ typedef struct eLightMaterialDma {
 
 // eLightMaterial, 320 bytes (type#4326).
 typedef struct eLightMaterial {
-    bNode              Node;            //   0
+    bNode32            Node;            //   0
     uint32_t           NameHash;        //   8
     char               Name[20];        //  12
     eLightMaterialData feData;          //  32
@@ -182,8 +182,7 @@ typedef struct eLightQuery {
     float   LightScale;                             // 92
 } eLightQuery;
 
-#if UINTPTR_MAX == 0xFFFFFFFFu
-typedef char elight_layout_check[
+typedef char elight_disc_layout_check[
     (sizeof(eLight) == 96 && offsetof(eLight, Colour) == 44
      && offsetof(eLight, FarStart) == 80
      && sizeof(vAABB) == 48 && offsetof(vAABB, ChildrenIndicies) == 28
@@ -194,17 +193,20 @@ typedef char elight_layout_check[
      && sizeof(eLightMaterialData) == 80 && sizeof(eLightMaterialDma) == 64
      && sizeof(eLightMaterial) == 320
      && offsetof(eLightMaterial, igData) == 112
-     && offsetof(eLightMaterial, igDmaData) == 256
-     && sizeof(eLightQuery) == 96
+     && offsetof(eLightMaterial, igDmaData) == 256) ? 1 : -1];
+
+#if UINTPTR_MAX == 0xFFFFFFFFu
+typedef char elight_layout_check[
+    (sizeof(eLightQuery) == 96
      && offsetof(eLightQuery, AmbientR) == 80) ? 1 : -1];
 #endif
 
 // The three lists, gp-24272, gp-24264 and gp-24256, empty until a bundle
 // is loaded; and the default material, gp-24248, which points at a zeroed
 // static (0x002d5a00) until GLOBALB's "Default" (hash 0x2c420d64) loads.
-extern bNode eLightFlarePackList;
-extern bNode eLightPackList;
-extern bNode eLightMaterialList;
+extern bNode32 eLightFlarePackList;
+extern bNode32 eLightPackList;
+extern bNode32 eLightMaterialList;
 extern eLightMaterial *eDefaultLightMaterial;
 
 // SunDir (0x002d5bf0), SunColour (0x002d5c00) and the ambient override

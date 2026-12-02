@@ -37,7 +37,7 @@
 typedef struct FernShakerInfo {
     uint32_t RigidAnimationNameHash;    //  0
     uint32_t EmitterGroupNameHash;      //  4
-    bNode    EmitterList;               //  8  bTList<AcidEmitter>
+    bNode32  EmitterList;               //  8  bTList<AcidEmitter>
 } FernShakerInfo;
 
 // FernShaker, 28 bytes (type#958). SceneryCode is the trigger's

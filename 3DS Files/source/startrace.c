@@ -90,7 +90,7 @@ static const char *get_translated_string_by_name(const char *s)
 // which the port calls FullName (cartypeinfo.h).
 static const char *car_type_info_get_short_name(const CarTypeInfo *ct)
 {
-    return get_translated_string(ct->pCarSpecs->FullName);
+    return get_translated_string(cartypeinfo_specs(ct)->FullName);
 }
 
 // DriverInfo::GetName, 0x00188770: the character's name, or "" for none.

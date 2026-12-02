@@ -126,9 +126,9 @@ extern BSlotPool *DroppedSpikesSlotPool;
 // gp-18424, gp-18416, gp-18408: each class's explosion, WorldEffects'
 // auto emitters of group "ROCKETEXPLD" (rockets and spikes) or
 // "SMOKEBOMBEXPLD", copied. bTList<AcidEmitter>s, self-linked from boot.
-extern bNode RocketEmitters;
-extern bNode SmokeBombEmitters;
-extern bNode DroppedSpikesEmitters;
+extern bNode32 RocketEmitters;
+extern bNode32 SmokeBombEmitters;
+extern bNode32 DroppedSpikesEmitters;
 
 // gp-18384. Made by InitMunitions and deleted by CloseMunitions.
 extern MunitionEffectsHandler *TheMunitionEffectsHandler;
@@ -259,7 +259,7 @@ void munitioneffectshandler_do_timestep(MunitionEffectsHandler *h,
 // each of `list`'s emitters, on, at `m`, added to WorldEffects and to the
 // head of the handler's list.
 void munitioneffectshandler_add_effect(MunitionEffectsHandler *h,
-                                       bNode *list, const bMatrix4 *m);
+                                       bNode32 *list, const bMatrix4 *m);
 
 // chopper.h's gMunitionEffectsDoTimestepFn: DoTimestep on
 // TheMunitionEffectsHandler. Retail's Fly calls it unguarded; with no

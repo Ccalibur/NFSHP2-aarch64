@@ -233,15 +233,17 @@ int el_render_light_flare(eView *view, eLightFlare *flare,
 
 void el_render_world_light_flares(eView *view)
 {
-    bNode *h, *n;
+    bNode32 *h, *n;
 
     if (InGameFlag == 0)
         return;
-    for (h = eLightFlarePackList.next; h != &eLightFlarePackList;
-         h = h->next) {
-        bNode *list = &((eLightFlarePackHeader *)h)->LightFlareList;
+    bnode32_ensure(&eLightFlarePackList);
+    for (h = bnode32_next(&eLightFlarePackList); h != &eLightFlarePackList;
+         h = bnode32_next(h)) {
+        bNode32 *list = &((eLightFlarePackHeader *)h)->LightFlareList;
 
-        for (n = list->next; n != list; n = n->next)
+        bnode32_ensure(list);
+        for (n = bnode32_next(list); n != list; n = bnode32_next(n))
             el_render_light_flare(view, (eLightFlare *)n,
                                   &eMathIdentityMatrix, 1.0f);
     }

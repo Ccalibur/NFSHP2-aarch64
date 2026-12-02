@@ -35,10 +35,7 @@ TerrainEffectEmitters *terrain_effect_emitters_construct(
 
     for (effect = 0; effect < NUM_TERRAIN_EFFECTS; effect++) {
         for (terrain = 0; terrain < NUM_TERRAIN_TYPES; terrain++) {
-            bNode *list = &t->Lists[effect][terrain];
-
-            list->next = list;
-            list->prev = list;
+            bnode32_init_head(&t->Lists[effect][terrain]);
         }
     }
     // Terrain-major: a terrain's seven groups, then the next terrain's.
@@ -60,18 +57,12 @@ void terrain_effect_emitters_destroy(TerrainEffectEmitters *t,
                                      int32_t flags)
 {
     if (t != NULL) {
-        bNode *list = &t->Lists[0][0] + NUM_TERRAIN_EFFECTS * NUM_TERRAIN_TYPES;
+        bNode32 *list = &t->Lists[0][0] + NUM_TERRAIN_EFFECTS * NUM_TERRAIN_TYPES;
 
         // ~bTList<AcidEmitter>(list, 0) on each, the last list first.
         while (list != &t->Lists[0][0]) {
-            bNode *n;
-
             list--;
-            for (n = list->next; n != list; n = list->next) {
-                n->prev->next = n->next;
-                n->next->prev = n->prev;
-                acid_emitter_delete((AcidEmitter *)n, 3);
-            }
+            afx_delete_emitters(list);
         }
     }
     // __builtin_delete, which is bFree, with no test of the pointer.
@@ -84,18 +75,18 @@ void terrain_effect_emitters_trigger(TerrainEffectEmitters *t,
                                      float scale, const bVector3 *at,
                                      const bVector3 *velocity)
 {
-    bNode    *list = &t->Lists[effect][terrain];
-    bNode    *n;
+    bNode32  *list = &t->Lists[effect][terrain];
+    bNode32  *n;
     bMatrix4  m;
 
-    if (list->next == list)
+    if (bnode32_empty(list))
         return;
     bIdentity(&m);
     m.v3.x = at->x;
     m.v3.y = at->y;
     m.v3.z = at->z;
     m.v3.w = 1.0f;
-    for (n = list->next; n != list; n = n->next) {
+    for (n = bnode32_next(list); n != list; n = bnode32_next(n)) {
         AcidEmitter *e = (AcidEmitter *)n;
 
         e->LocalWorld        = m;

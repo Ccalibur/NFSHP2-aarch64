@@ -164,6 +164,13 @@ bool r36s_video_init(void)
         s_win = SDL_CreateWindow("Need for Speed: Hot Pursuit 2",
                                  SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                  s_w, s_h, flags);
+        if (s_win == NULL && (flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_FULLSCREEN_DESKTOP))) {
+            printf("R36S: fullscreen window failed (%s), retrying plain OpenGL window %dx%d\n",
+                   SDL_GetError(), s_w, s_h);
+            s_win = SDL_CreateWindow("Need for Speed: Hot Pursuit 2",
+                                     SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                     s_w, s_h, SDL_WINDOW_OPENGL | SDL_WINDOW_SHOWN);
+        }
     }
     if (s_win == NULL) {
         printf("R36S: no window (%s)\n", SDL_GetError());

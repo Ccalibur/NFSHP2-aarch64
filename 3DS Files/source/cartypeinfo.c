@@ -19,21 +19,21 @@ const char *cartypeinfo_get_full_name(const CarTypeInfo *ct,
                                       const LangTable *t,
                                       size_t *outLen)
 {
-    return langtab_get(t, ct->pCarSpecs->FullName, outLen);
+    return langtab_get(t, cartypeinfo_specs(ct)->FullName, outLen);
 }
 
 const char *cartypeinfo_get_short_name(const CarTypeInfo *ct,
                                        const LangTable *t,
                                        size_t *outLen)
 {
-    return langtab_get(t, ct->pCarSpecs->ShortName, outLen);
+    return langtab_get(t, cartypeinfo_specs(ct)->ShortName, outLen);
 }
 
 const char *cartypeinfo_get_car_spec_0_to_60(const CarTypeInfo *ct,
                                              const LangTable *t,
                                              size_t *outLen)
 {
-    return langtab_get(t, ct->pCarSpecs->ZeroTo60, outLen);
+    return langtab_get(t, cartypeinfo_specs(ct)->ZeroTo60, outLen);
 }
 
 const char *cartypeinfo_get_car_spec_top_speed(const CarTypeInfo *ct,
@@ -45,9 +45,9 @@ const char *cartypeinfo_get_car_spec_top_speed(const CarTypeInfo *ct,
 
     // 0x00187f38: 1 the km/h, 0 the mph, anything else id 0.
     if (units == 1)
-        id = ct->pCarSpecs->TopSpeedKph;
+        id = cartypeinfo_specs(ct)->TopSpeedKph;
     else if (units == 0)
-        id = ct->pCarSpecs->TopSpeedMph;
+        id = cartypeinfo_specs(ct)->TopSpeedMph;
     return langtab_get(t, id, outLen);
 }
 
@@ -55,7 +55,7 @@ const char *cartypeinfo_get_car_spec_bhp(const CarTypeInfo *ct,
                                          const LangTable *t,
                                          size_t *outLen)
 {
-    return langtab_get(t, ct->pCarSpecs->BHP, outLen);
+    return langtab_get(t, cartypeinfo_specs(ct)->BHP, outLen);
 }
 
 const char *cartypeinfo_get_manufacturer_name(const CarTypeInfo *ct,

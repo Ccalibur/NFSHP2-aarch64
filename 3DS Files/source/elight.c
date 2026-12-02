@@ -24,9 +24,9 @@
 // 1.0f's bits, as BuildDmaData has them: a float, 1065353216.0.
 #define ONE_BITS                1065353216.0f
 
-bNode eLightFlarePackList = { &eLightFlarePackList, &eLightFlarePackList };
-bNode eLightPackList = { &eLightPackList, &eLightPackList };
-bNode eLightMaterialList = { &eLightMaterialList, &eLightMaterialList };
+bNode32 eLightFlarePackList;
+bNode32 eLightPackList;
+bNode32 eLightMaterialList;
 
 static eLightMaterial s_default_material;
 eLightMaterial *eDefaultLightMaterial = &s_default_material;
@@ -93,22 +93,6 @@ static uint8_t *next_chunk(uint8_t *c)
     return c + 8 + bchunk_u32(c + 4);
 }
 
-static void add_tail(bNode *list, bNode *n)
-{
-    bNode *tail = list->prev;
-
-    tail->next = n;
-    list->prev = n;
-    n->prev = tail;
-    n->next = list;
-}
-
-static void unlink_node(bNode *n)
-{
-    n->prev->next = n->next;
-    n->next->prev = n->prev;
-}
-
 static void load_light_pack(uint8_t *c)
 {
     uint8_t *g = c + 8;
@@ -125,14 +109,14 @@ static void load_light_pack(uint8_t *c)
         } else if (type == LIGHT_TREE_ID) {
             vAABBTree *tree = (vAABBTree *)align16(g);
 
-            pack->LightTree = tree;
-            tree->NodeArray = (vAABB *)(tree + 1);
+            pack->LightTree = p32_of(tree);
+            tree->NodeArray = p32_of(tree + 1);
         } else if (type == LIGHT_ARRAY_ID) {
-            pack->LightArray = (eLight *)align16(g);
+            pack->LightArray = p32_of(align16(g));
         }
     }
     if (pack != NULL)
-        add_tail(&eLightPackList, &pack->Node);
+        bnode32_add_tail(&eLightPackList, &pack->Node);
 }
 
 static void load_light_flares(uint8_t *c)
@@ -147,8 +131,7 @@ static void load_light_flares(uint8_t *c)
         if (type == LIGHT_FLARE_HEADER_ID) {
             h = (eLightFlarePackHeader *)align16(g);
             if (h->Version == 1) {
-                h->LightFlareList.next = &h->LightFlareList;
-                h->LightFlareList.prev = &h->LightFlareList;
+                bnode32_init_head(&h->LightFlareList);
             } else {
                 h = NULL;
             }
@@ -157,11 +140,11 @@ static void load_light_flares(uint8_t *c)
             uint32_t n;
 
             for (n = h->NumLightFlares; n > 0; n--, f++)
-                add_tail(&h->LightFlareList, &f->Node);
+                bnode32_add_tail(&h->LightFlareList, &f->Node);
         }
     }
     if (h != NULL)
-        add_tail(&eLightFlarePackList, &h->Node);
+        bnode32_add_tail(&eLightFlarePackList, &h->Node);
 }
 
 int loader_light_list(uint8_t *c)
@@ -188,7 +171,7 @@ int loader_light_list(uint8_t *c)
         m = (eLightMaterial *)(h + 16);
         for (n = bchunk_u32(h + 12); n > 0; n--, m++) {
             el_build_material_dma_data(m);
-            add_tail(&eLightMaterialList, &m->Node);
+            bnode32_add_tail(&eLightMaterialList, &m->Node);
             if (m->NameHash == DEFAULT_MATERIAL_HASH)
                 eDefaultLightMaterial = m;
         }
@@ -215,7 +198,7 @@ int unloader_light_list(uint8_t *c)
                 uint8_t *h = align16(g);
 
                 if (bchunk_u32(h + 8) == 1)
-                    unlink_node((bNode *)h);
+                    bnode32_remove((bNode32 *)h);
                 break;
             }
         }
@@ -233,7 +216,7 @@ int unloader_light_list(uint8_t *c)
             return 1;
         m = (eLightMaterial *)(h + 16);
         for (n = bchunk_u32(h + 12); n > 0; n--, m++) {
-            unlink_node(&m->Node);
+            bnode32_remove(&m->Node);
             if (m->NameHash == DEFAULT_MATERIAL_HASH)
                 def = &s_default_material;
         }
@@ -298,9 +281,11 @@ void el_build_material_dma_data(eLightMaterial *m)
 
 eLightMaterial *el_get_light_material(uint32_t name_hash)
 {
-    bNode *n;
+    bNode32 *n;
 
-    for (n = eLightMaterialList.next; n != &eLightMaterialList; n = n->next) {
+    bnode32_ensure(&eLightMaterialList);
+    for (n = bnode32_next(&eLightMaterialList); n != &eLightMaterialList;
+         n = bnode32_next(n)) {
         if (((eLightMaterial *)n)->NameHash == name_hash)
             return (eLightMaterial *)n;
     }
@@ -326,10 +311,11 @@ int vaabb_contains(const vAABB *b, float x, float y, float z)
 static vAABB *query_leaf_helper(const vAABBTree *t, const vAABB *node,
                                 float x, float y, float z)
 {
+    vAABB *nodes = (vAABB *)p32_ptr(t->NodeArray);
     int i;
 
     for (i = 0; i < node->NumChildren; i++) {
-        vAABB *child = t->NodeArray + node->ChildrenIndicies[i];
+        vAABB *child = nodes + node->ChildrenIndicies[i];
 
         if (!vaabb_contains(child, x, y, z))
             continue;
@@ -344,7 +330,7 @@ static vAABB *query_leaf_helper(const vAABBTree *t, const vAABB *node,
 
 vAABB *vaabbtree_query_leaf(const vAABBTree *t, float x, float y, float z)
 {
-    vAABB *root = t->NodeArray;
+    vAABB *root = (vAABB *)p32_ptr(t->NodeArray);
 
     if (root == NULL || !vaabb_contains(root, x, y, z))
         return NULL;
@@ -375,27 +361,29 @@ int query_light_database(eLightQuery *q, const bVector3 *pos)
     float out[4];
     int n = 0;
     int i, k;
-    bNode *node;
+    bNode32 *node;
 
     q->Lights[0] = NULL;
     q->Influences[0] = 0.0f;
     q->AmbientR = q->AmbientG = q->AmbientB = 0.0f;
     q->LightScale = 0.0f;
 
-    for (node = eLightPackList.next;
+    bnode32_ensure(&eLightPackList);
+    for (node = bnode32_next(&eLightPackList);
          node != &eLightPackList && n < ELIGHTQUERY_MAX_LIGHTS
          && num_accum < ELIGHTQUERY_MAX_LIGHTS;
-         node = node->next) {
+         node = bnode32_next(node)) {
         eLightPack *pack = (eLightPack *)node;
-        vAABB *leaf = vaabbtree_query_leaf(pack->LightTree, pos->x, pos->y,
-                                           pos->z);
+        vAABB *leaf = vaabbtree_query_leaf((vAABBTree *)p32_ptr(pack->LightTree),
+                                           pos->x, pos->y, pos->z);
+        eLight *lights = (eLight *)p32_ptr(pack->LightArray);
         int count;
 
         if (leaf == NULL)
             continue;
         count = -leaf->NumChildren;
         for (i = 0; i < count && n < ELIGHTQUERY_MAX_LIGHTS; i++) {
-            eLight *l = pack->LightArray + leaf->ChildrenIndicies[i];
+            eLight *l = lights + leaf->ChildrenIndicies[i];
             float dx = fabsf(pos->x - l->PositionX);
             float dy = fabsf(pos->y - l->PositionY);
             float dz = fabsf(pos->z - l->PositionZ);

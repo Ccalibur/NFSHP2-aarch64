@@ -86,8 +86,7 @@ struct Chopper *chopper_construct(void *mem)
     WorldObject *wo;
 
     topology_init(&h->TopologyCoord);
-    h->DustEmitters.next = &h->DustEmitters;
-    h->DustEmitters.prev = &h->DustEmitters;
+    bnode32_init_head(&h->DustEmitters);
     trackpath_coord_init(&h->TP);
     wo = (WorldObject *)bSlotOMalloc(WorldObjectSlotPool);
     h->WorldObj = worldobject_construct(wo, bchunk_hash("TRACK_HELICOPTER"),
@@ -1308,8 +1307,10 @@ void chopper_trigger_dust_emitter(struct Chopper *h, float dt)
         return;
     if (1.0f < s)
         s = 1.0f;
-    for (n = h->DustEmitters.next; n != &h->DustEmitters; n = n->next) {
-        AcidEmitter *e = (AcidEmitter *)n;
+    bnode32_ensure(&h->DustEmitters);
+    for (bNode32 *n32 = bnode32_next(&h->DustEmitters); n32 != &h->DustEmitters;
+         n32 = bnode32_next(n32)) {
+        AcidEmitter *e = (AcidEmitter *)n32;
 
         e->LocalWorld = m;
         acid_system_trigger_emitter(&WorldEffects, e, -s * dt, NULL);

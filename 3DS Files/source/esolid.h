@@ -54,7 +54,7 @@ typedef struct eStripEntry {
     int32_t   TextureNumber;                //  0
     uint16_t  TextureWidthScale;            //  4
     uint16_t  TextureHeightScale;           //  6
-    uint8_t  *Data;                         //  8
+    uint32_t  Data;                         //  8  uint8_t *
     uint16_t  DataQWordSize;                // 12
     uint16_t  Flags;                        // 14
     float     AABBMin[3];                   // 16
@@ -74,13 +74,13 @@ typedef struct eStripEntry {
 // eTextureTable, 8 bytes: a texture's name and what GetTextureInfo found.
 typedef struct eTextureTable {
     uint32_t  NameHash;                     //  0
-    void     *pTextureInfo;                 //  4
+    uint32_t  pTextureInfo;                 //  4  TextureInfo *
 } eTextureTable;                            //  8
 
 // eLightMaterialEntry, 8 bytes.
 typedef struct eLightMaterialEntry {
     uint32_t  NameHash;                     //  0
-    void     *LightMaterial;                //  4
+    uint32_t  LightMaterial;                //  4  eLightMaterial *
 } eLightMaterialEntry;                      //  8
 
 // eRigidAnimation, 112 bytes; the loader fills pLabelledFrames.
@@ -89,7 +89,7 @@ typedef struct eRigidAnimation {
     uint8_t   TriggerableFlag;              //  2
     uint8_t   FrameRateScale;               //  3
     uint32_t  NameHash;                     //  4
-    uint8_t  *pLabelledFrames;              //  8
+    uint32_t  pLabelledFrames;              //  8  uint8_t *
     uint32_t  Padding;                      // 12
     char      Name[32];                     // 16
     uint8_t   Matricies[64];                // 48
@@ -108,16 +108,18 @@ typedef struct eVertexAnimator {
 // An eAnimationTreeNode is 96 bytes. The port has no use for its fields.
 #define EANIMATIONTREENODE_SIZE 96u
 
-#if UINTPTR_MAX == 0xFFFFFFFFu
-typedef char esolid_layout_check[
+typedef char esolid_disc_layout_check[
     (sizeof(eSolidListHeader) == 52 && sizeof(eStripEntry) == 64
      && offsetof(eStripEntry, Data) == 8
      && offsetof(eStripEntry, AABBMax) == 32
      && offsetof(eStripEntry, MipMapK) == 60
      && sizeof(eTextureTable) == 8 && sizeof(eLightMaterialEntry) == 8
      && sizeof(eRigidAnimation) == 112
-     && offsetof(eRigidAnimation, pLabelledFrames) == 8
-     && sizeof(eVertexAnimator) == 272
+     && offsetof(eRigidAnimation, pLabelledFrames) == 8) ? 1 : -1];
+
+#if UINTPTR_MAX == 0xFFFFFFFFu
+typedef char esolid_layout_check[
+    (sizeof(eVertexAnimator) == 272
      && offsetof(eVertexAnimator, SolidTable) == 16) ? 1 : -1];
 #endif
 

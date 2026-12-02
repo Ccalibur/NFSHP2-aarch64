@@ -551,7 +551,7 @@ void eventtreeview_format_reward(char* buf, int size, const EventInfo* e)
         const CarTypeInfo* ct = cartypeinfo_get(r->nValue1);
         snprintf(buf, (size_t)size, "%s",
                  ct && ct->pCarSpecs
-                     ? translateString(translate(ct->pCarSpecs->FullName))
+                     ? translateString(translate(cartypeinfo_specs(ct)->FullName))
                      : "");
     } else if (r->nType == 1) {
         snprintf(buf, (size_t)size, "%s",
@@ -635,7 +635,7 @@ static void leafInit(EtvLeaf* l, uint32_t screen, EventInfo* info)
         const CarTypeInfo* ct = cartypeinfo_get(r->nValue1);
         snprintf(l->rewardName, sizeof l->rewardName, "%s",
                  ct && ct->pCarSpecs
-                     ? translateString(translate(ct->pCarSpecs->FullName))
+                     ? translateString(translate(cartypeinfo_specs(ct)->FullName))
                      : "");
     } else if (r && r->nType == 1) {
         snprintf(l->rewardName, sizeof l->rewardName, "%s",

@@ -4787,8 +4787,8 @@ static bool trackSelUpload(TextureInfo* t, C3D_Tex* out)
         return false;
     stage = (uint8_t*)malloc(pixels + palette);
     if (!stage) return false;
-    memcpy(stage, t->ImageData, pixels);
-    if (palette) memcpy(stage + pixels, t->PaletteData, palette);
+    memcpy(stage, p32_ptr(t->ImageData), pixels);
+    if (palette) memcpy(stage + pixels, p32_ptr(t->PaletteData), palette);
     memset(&tp, 0, sizeof(tp));
     tp.info     = (const uint8_t*)t;
     tp.infoSize = TEXPACK_RECORD_SIZE;
@@ -4885,7 +4885,7 @@ static void hudSyncPictures(UIRenderer* ui)
 
         if (!p->hash) continue;
         t = texturepack_get_loaded_texture(pHudTexturePack, p->hash);
-        if (!t || t->ImageData != p->data) hudDropPicture(ui, p);
+        if (!t || p32_ptr(t->ImageData) != p->data) hudDropPicture(ui, p);
     }
     // And the pack's loaded ones that aren't up yet, and aren't a bundle's.
     for (i = 0; i < n; i++) {
@@ -4903,7 +4903,7 @@ static void hudSyncPictures(UIRenderer* ui)
         if (uirender_bundles_have_texture(ui, t->NameHash)) continue;
         if (!trackSelUpload(t, &spare->tex)) continue;
         spare->hash = t->NameHash;
-        spare->data = t->ImageData;
+        spare->data = (const uint8_t*)p32_ptr(t->ImageData);
         g_hudPicturesUp++;
         uirender_override_texture(ui, t->NameHash, &spare->tex, t->Width,
                                   t->Height, false);
@@ -5252,14 +5252,16 @@ static int elInFrontend(void)
 #define DEV_SLOTS 12
 
 // The regions on one of WeatherMan's lists.
-static int weatherRegions(const bNode* head)
+static int weatherRegions(bNode32* head)
 {
-    const bNode* n = head->next;
-    int          count = 0;
+    const bNode32* n;
+    int            count = 0;
 
+    bnode32_ensure(head);
+    n = bnode32_next(head);
     while (n != head && count < 100000) {
         count++;
-        n = n->next;
+        n = bnode32_next(n);
     }
     return count;
 }
@@ -6342,9 +6344,10 @@ static void logRaceState(void)
             lit += c->CopLights != 0;
             if (c->pRenderInfo == NULL)
                 continue;
-            for (n = c->pRenderInfo->LightFlareList.next;
-                 n != &c->pRenderInfo->LightFlareList; n = n->next) {
-                const eLightFlare* f = (const eLightFlare*)(const void*)n;
+            bnode32_ensure(&c->pRenderInfo->LightFlareList);
+            for (bNode32 *n32 = bnode32_next(&c->pRenderInfo->LightFlareList);
+                 n32 != &c->pRenderInfo->LightFlareList; n32 = bnode32_next(n32)) {
+                const eLightFlare* f = (const eLightFlare*)(const void*)n32;
 
                 copFlares += f->Type >= 4 && f->Type <= 6;
             }
@@ -6410,7 +6413,7 @@ static void logRaceState(void)
                     logLine("race: texture %.24s missing, pixels %p, "
                             "%ux%u, %d bits, %lu KB linear free",
                             t->info->DebugName,
-                            (const void*)t->info->ImageData,
+                            p32_ptr(t->info->ImageData),
                             (unsigned)t->info->Width,
                             (unsigned)t->info->Height,
                             (int)t->info->BitDepth,
@@ -7247,7 +7250,7 @@ static void hookDisplayFrame(void* user)
 
 // ~bTList<AcidEmitter> deletes each emitter it takes off a car's effect
 // list with AcidEmitter's deleting destructor, 3.
-static void acidEmitterDelete(bNode* emitter, int32_t flags)
+static void acidEmitterDelete(bNode32* emitter, int32_t flags)
 {
     acid_emitter_delete((AcidEmitter*)emitter, flags);
 }
@@ -10684,7 +10687,9 @@ int main(int argc, char** argv)
         int solids = 0, models = 0, packs = 0;
         bNode* n;
 
-        for (n = SolidList.next; n != &SolidList; n = n->next) solids++;
+        bnode32_ensure(&SolidList);
+        for (bNode32 *n32 = bnode32_next(&SolidList); n32 != &SolidList;
+             n32 = bnode32_next(n32)) solids++;
         for (n = ModelList.next; n != &ModelList; n = n->next) models++;
         for (n = TexturePackList.next; n != &TexturePackList; n = n->next)
             packs++;

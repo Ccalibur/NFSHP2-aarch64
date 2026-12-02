@@ -33,7 +33,7 @@
 
 // eAnimationSolid, 96 bytes, the first child chunk's payload at 16 bytes.
 typedef struct eAnimationSolid {
-    bNode        Node;                      //  0  on eAnimationSolidList
+    bNode32      Node;                      //  0  on eAnimationSolidList
     char         Name[24];                  //  8
     bVector3     BBoxMin;                   // 32
     bVector3     BBoxMax;                   // 48
@@ -41,10 +41,10 @@ typedef struct eAnimationSolid {
     uint16_t     NumFrames;                 // 68
     uint16_t     NumNodes;                  // 70
     int32_t      NumRotationKeys;           // 72
-    int16_t     *pRotationKeys;             // 76  x, y, z, w; NumFrames a node
+    uint32_t     pRotationKeys;             // 76  int16_t *; x, y, z, w; NumFrames a node
     int32_t      NumTranslationKeys;        // 80
-    bVector3    *pTranslationKeys;          // 84  one a frame
-    void        *pLabelledFrames;           // 88  NULL without the chunk
+    uint32_t     pTranslationKeys;          // 84  bVector3 *; one a frame
+    uint32_t     pLabelledFrames;           // 88  void *; NULL without the chunk
     uint32_t     Padding;                   // 92
 } eAnimationSolid;                          // 96
 
@@ -62,8 +62,13 @@ typedef struct eAnimationTreeNode {
 // eAnimationTree, the eSolid's +160 and +164.
 typedef struct eAnimationTree {
     int32_t             NumNodes;
-    eAnimationTreeNode *pNodes;
+    uint32_t            pNodes;             // eAnimationTreeNode *
 } eAnimationTree;
+
+static inline eAnimationTreeNode *eanim_tree_nodes(const eAnimationTree *t)
+{
+    return (eAnimationTreeNode *)p32_ptr(t->pNodes);
+}
 
 // eAnimation, 80 bytes.
 typedef struct eAnimation {
@@ -82,15 +87,19 @@ typedef struct eAnimation {
     uint32_t         Pad76;                 // 76
 } eAnimation;                               // 80
 
-#if UINTPTR_MAX == 0xFFFFFFFFu
-typedef char eanim_layout_check[
+typedef char eanim_disc_layout_check[
     (sizeof(eAnimationSolid) == 96
      && offsetof(eAnimationSolid, NameHash) == 64
      && offsetof(eAnimationSolid, pRotationKeys) == 76
      && offsetof(eAnimationSolid, pTranslationKeys) == 84
      && sizeof(eAnimationTreeNode) == 96
      && offsetof(eAnimationTreeNode, FirstChildNodeIndex) == 78
-     && sizeof(eAnimation) == 80
+     && sizeof(eAnimationTree) == 8
+     && offsetof(eAnimationTree, pNodes) == 4) ? 1 : -1];
+
+#if UINTPTR_MAX == 0xFFFFFFFFu
+typedef char eanim_layout_check[
+    (sizeof(eAnimation) == 80
      && offsetof(eAnimation, NameHash1) == 32
      && offsetof(eAnimation, Weight1) == 56
      && offsetof(eAnimation, WeightFlags) == 64
@@ -99,7 +108,7 @@ typedef char eanim_layout_check[
 
 // eAnimationSolidList, gp-19400, and eAnimationList, gp-19416: empty
 // rings at startup (0x001a7c08 and 0x001a71b0).
-extern bNode eAnimationSolidList;
+extern bNode32 eAnimationSolidList;
 extern bNode eAnimationList;
 
 // ------------------------------------------------------- eAnimationSolid

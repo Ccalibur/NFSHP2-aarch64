@@ -15,7 +15,7 @@
 #include "selcam.h"
 #include "stomper.h"
 
-bNode eAnimationSolidList = { &eAnimationSolidList, &eAnimationSolidList };
+bNode32 eAnimationSolidList;
 bNode eAnimationList = { &eAnimationList, &eAnimationList };
 
 int32_t (*gEModelDetermineVisibleStripsFn)(eModel *m, const bMatrix4 *matrix,
@@ -60,18 +60,18 @@ int eanim_loader(uint8_t *chunk)
     c = chunk + 8;
     s = (eAnimationSolid *)(((uintptr_t)c + 23) & ~(uintptr_t)15);
     c = next_chunk(c);
-    s->pRotationKeys = (int16_t *)(void *)(c + 8);
+    s->pRotationKeys = p32_of(c + 8);
     c = next_chunk(c);
-    s->pTranslationKeys = (bVector3 *)(void *)(c + 8);
+    s->pTranslationKeys = p32_of(c + 8);
     // Retail then reads each translation key into the stack and back, a
     // byte swap compiled away; nothing changes.
     c = next_chunk(c);
     if (c != end)
-        s->pLabelledFrames = c + 8;
+        s->pLabelledFrames = p32_of(c + 8);
     // Looked up and not used.
     (void)eFindAnimationSolid(s->NameHash);
     eDirtyAnimations = 1;
-    list_add_tail(&eAnimationSolidList, &s->Node);
+    bnode32_add_tail(&eAnimationSolidList, &s->Node);
     return 1;
 }
 
@@ -86,17 +86,17 @@ int eanim_unloader(uint8_t *chunk)
     // for any other.
     s = (eAnimationSolid *)(((uintptr_t)chunk + 31) & ~(uintptr_t)15);
     eDirtyAnimations = 1;
-    s->Node.prev->next = s->Node.next;
-    s->Node.next->prev = s->Node.prev;
+    bnode32_remove(&s->Node);
     return 1;
 }
 
 eAnimationSolid *eFindAnimationSolid(uint32_t name_hash)
 {
-    bNode *n;
+    bNode32 *n;
 
-    for (n = eAnimationSolidList.next; n != &eAnimationSolidList;
-         n = n->next) {
+    bnode32_ensure(&eAnimationSolidList);
+    for (n = bnode32_next(&eAnimationSolidList); n != &eAnimationSolidList;
+         n = bnode32_next(n)) {
         if (((eAnimationSolid *)(void *)n)->NameHash == name_hash)
             return (eAnimationSolid *)(void *)n;
     }
@@ -116,7 +116,7 @@ void eanimsolid_get_rotation(const eAnimationSolid *s, bQuaternion *q,
 {
     int32_t i = s->NumFrames * node + ee_trunc_w(frame);
 
-    get_key(s->pRotationKeys + i * 4, q);
+    get_key((const int16_t *)p32_ptr(s->pRotationKeys) + i * 4, q);
 }
 
 void eanimsolid_set_rotation(eAnimationSolid *s, const bQuaternion *q,
@@ -127,7 +127,7 @@ void eanimsolid_set_rotation(eAnimationSolid *s, const bQuaternion *q,
 
     if (f < 0 || f >= s->NumFrames)
         f = 0;
-    k = s->pRotationKeys + (s->NumFrames * node + f) * 4;
+    k = (int16_t *)p32_ptr(s->pRotationKeys) + (s->NumFrames * node + f) * 4;
     k[0] = (int16_t)ee_trunc_w(q->x * KEY_UNSCALE);
     k[1] = (int16_t)ee_trunc_w(q->y * KEY_UNSCALE);
     k[2] = (int16_t)ee_trunc_w(q->z * KEY_UNSCALE);
@@ -137,10 +137,11 @@ void eanimsolid_set_rotation(eAnimationSolid *s, const bQuaternion *q,
 void eanimsolid_get_rotations(const eAnimationSolid *s, bQuaternion *q,
                               float frame)
 {
+    const int16_t *keys = (const int16_t *)p32_ptr(s->pRotationKeys);
     int32_t node, base = 0;
 
     for (node = 0; node < s->NumNodes; node++) {
-        get_key(s->pRotationKeys + (base + ee_trunc_w(frame)) * 4, &q[node]);
+        get_key(keys + (base + ee_trunc_w(frame)) * 4, &q[node]);
         base += s->NumFrames;
     }
 }
@@ -148,13 +149,14 @@ void eanimsolid_get_rotations(const eAnimationSolid *s, bQuaternion *q,
 void eanimsolid_get_translation(const eAnimationSolid *s, bVector3 *v,
                                 float frame)
 {
+    const bVector3 *keys = (const bVector3 *)p32_ptr(s->pTranslationKeys);
     int32_t f = ee_trunc_w(frame);
 
     if (f < 0 || f >= s->NumFrames)
         f = 0;
-    v->x = s->pTranslationKeys[f].x;
-    v->y = s->pTranslationKeys[f].y;
-    v->z = s->pTranslationKeys[f].z;
+    v->x = keys[f].x;
+    v->y = keys[f].y;
+    v->z = keys[f].z;
 }
 
 void eanimsolid_get_blended_rotations(const eAnimationSolid *s,
@@ -163,16 +165,16 @@ void eanimsolid_get_blended_rotations(const eAnimationSolid *s,
                                       const eAnimationSolid *other,
                                       uint64_t flags)
 {
+    const int16_t *keys1 = (const int16_t *)p32_ptr(s->pRotationKeys);
+    const int16_t *keys2 = (const int16_t *)p32_ptr(other->pRotationKeys);
     int32_t node;
 
     for (node = 0; node < s->NumNodes; node++) {
         bQuaternion a, b;
         float       t = weight;
 
-        get_key(s->pRotationKeys
-                    + (s->NumFrames * node + ee_trunc_w(frame1)) * 4, &a);
-        get_key(other->pRotationKeys
-                    + (other->NumFrames * node + ee_trunc_w(frame2)) * 4, &b);
+        get_key(keys1 + (s->NumFrames * node + ee_trunc_w(frame1)) * 4, &a);
+        get_key(keys2 + (other->NumFrames * node + ee_trunc_w(frame2)) * 4, &b);
         if (flags != 0 && ((flags >> (node & 63)) & 1))
             t = 1.0f;
         // Slerp (0x001a7280) is selcam.c's.
@@ -340,9 +342,12 @@ void eanim_render_posed(eAnimation *a, bMatrix4 *matrix,
         return;
     eIdentity(&ident);
     eanim_pose_matrix_recursive(a, &ident, q, tree, 0);
-    for (i = 0; i < tree->NumNodes; i++)
-        eMulMatrix(&a->pCurrentMatrices[i], &tree->pNodes[i].ObjectToBoneSpace,
-                   &a->pCurrentMatrices[i]);
+    {
+        eAnimationTreeNode *nodes = eanim_tree_nodes(tree);
+        for (i = 0; i < tree->NumNodes; i++)
+            eMulMatrix(&a->pCurrentMatrices[i], &nodes[i].ObjectToBoneSpace,
+                       &a->pCurrentMatrices[i]);
+    }
     if (gEModelRenderStripsBonesFn != NULL)
         gEModelRenderStripsBonesFn(&a->Model, frame, light, flags,
                                    a->pCurrentMatrices);
@@ -354,7 +359,7 @@ void eanim_get_root_translation(eAnimation *a, bVector3 *v)
 
     if (tree != NULL && tree->NumNodes != 0) {
         // A quadword: the indices are the fourth lane.
-        memcpy(v, tree->pNodes[0].Translation, 16);
+        memcpy(v, eanim_tree_nodes(tree)[0].Translation, 16);
     } else {
         // The fourth lane is the stack's.
         v->x = 0.0f;
@@ -368,13 +373,14 @@ void eanim_pose_matrix_recursive(eAnimation *a, const bMatrix4 *parent,
                                  int32_t node)
 {
     bMatrix4           *m;
+    eAnimationTreeNode *nodes = eanim_tree_nodes(tree);
     eAnimationTreeNode *n;
     int32_t             child;
 
     if (node >= tree->NumNodes)
         return;
     m = &a->pCurrentMatrices[node];
-    n = &tree->pNodes[node];
+    n = &nodes[node];
     bQuaternionToMatrix(m, &q[node]);
     m->v3.x = n->Translation[0];
     m->v3.y = n->Translation[1];
@@ -395,7 +401,7 @@ void eanim_pose_matrix_recursive(eAnimation *a, const bMatrix4 *parent,
         m->v2.w *= vBoneScale[2];
     }
     for (child = n->FirstChildNodeIndex; child != 0;
-         child = tree->pNodes[child].NextChildNodeIndex)
+         child = nodes[child].NextChildNodeIndex)
         eanim_pose_matrix_recursive(a, m, q, tree, child);
 }
 

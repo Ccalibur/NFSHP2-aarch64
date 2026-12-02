@@ -88,7 +88,7 @@ int loader_texture_pack(uint8_t *chunk)
                                                 "TexturePack", 0, 16);
 
         p = texturepack_construct(p, h->Name, h->Filename);
-        h->pTexturePack = p;
+        h->pTexturePack = p32_of(p);
         texturepack_attach_texture_table(
             p, (TextureInfo *)(void *)(table + 8), num);
         texturepack_assign_texture_data(p, data, 0, size);
@@ -111,10 +111,10 @@ int loader_texture_pack(uint8_t *chunk)
                           / (uint32_t)sizeof(TextureAnim)),
                 (int32_t)(bchunk_u32(entries + 4)
                           / (uint32_t)sizeof(TextureAnimEntry)));
-            h->pTextureAnimPack = p;
+            h->pTextureAnimPack = p32_of(p);
             textureanimpack_init_anims(p);
         } else {
-            h->pTextureAnimPack = NULL;
+            h->pTextureAnimPack = 0;
         }
         return 1;
     }
@@ -129,15 +129,16 @@ int unloader_texture_pack(uint8_t *chunk)
     if (type == TEXTURE_PACK_ID) {
         TexturePackHeader *h = (TexturePackHeader *)(void *)(chunk + 16);
 
-        if (h->pTexturePack != NULL)
-            texturepack_destruct(h->pTexturePack, 3);
+        if (h->pTexturePack != 0)
+            texturepack_destruct((TexturePack *)p32_ptr(h->pTexturePack), 3);
         return 1;
     }
     if (type == TEXTURE_ANIM_PACK_ID) {
         TextureAnimPackHeader *h = (TextureAnimPackHeader *)(void *)(chunk + 16);
 
-        if (h->Version == 1 && h->pTextureAnimPack != NULL)
-            textureanimpack_destruct(h->pTextureAnimPack, 3);
+        if (h->Version == 1 && h->pTextureAnimPack != 0)
+            textureanimpack_destruct(
+                (TextureAnimPack *)p32_ptr(h->pTextureAnimPack), 3);
         return 1;
     }
     return 0;
@@ -240,13 +241,13 @@ void texturepack_attach_texture_table(TexturePack *p, TextureInfo *table,
     // does not ask.
     for (n = num; n > 0; n--, t++) {
         if (t->ImageParentHash != 0)
-            t->pImageParent = texturepack_get_texture(p, t->ImageParentHash);
+            t->pImageParent = p32_of(texturepack_get_texture(p, t->ImageParentHash));
         else
-            t->pImageParent = t;
-        t->pTexturePack = p;
-        t->ImageData = NULL;
-        t->PaletteData = NULL;
-        t->pActiveTexture = NULL;
+            t->pImageParent = p32_of(t);
+        t->pTexturePack = p32_of(p);
+        t->ImageData = 0;
+        t->PaletteData = 0;
+        t->pActiveTexture = 0;
         t->PaletteVramAddress = 0;
         t->ImageVramAddress = 0;
     }
@@ -264,10 +265,10 @@ void texturepack_assign_texture_data(TexturePack *p, uint8_t *data,
 
         if (t->ImageSize != 0 && t->ImagePlacement >= pos
             && t->ImagePlacement < end)
-            t->ImageData = data + (t->ImagePlacement - pos);
+            t->ImageData = p32_of(data + (t->ImagePlacement - pos));
         if (t->PaletteSize != 0 && t->PalettePlacement >= pos
             && t->PalettePlacement < end)
-            t->PaletteData = data + (t->PalettePlacement - pos);
+            t->PaletteData = p32_of(data + (t->PalettePlacement - pos));
     }
     eDirtyTextures = 1;
 }
@@ -283,10 +284,10 @@ void texturepack_unassign_texture_data(TexturePack *p, int32_t pos,
 
         if (t->ImageSize != 0 && t->ImagePlacement >= pos
             && t->ImagePlacement < end)
-            t->ImageData = NULL;
+            t->ImageData = 0;
         if (t->PaletteSize != 0 && t->PalettePlacement >= pos
             && t->PalettePlacement < end)
-            t->PaletteData = NULL;
+            t->PaletteData = 0;
     }
     eDirtyTextures = 1;
 }
@@ -298,8 +299,8 @@ TextureInfo *texturepack_get_loaded_texture(TexturePack *p, uint32_t hash)
     for (i = 0; i < p->NumTextures; i++) {
         TextureInfo *t = &p->pTextureInfo[i];
 
-        if (t->NameHash == hash && t->ImageData != NULL
-            && (t->PaletteSize == 0 || t->PaletteData != NULL))
+        if (t->NameHash == hash && t->ImageData != 0
+            && (t->PaletteSize == 0 || t->PaletteData != 0))
             return t;
     }
     return NULL;
@@ -435,7 +436,7 @@ TextureAnimPack *textureanimpack_construct(TextureAnimPack *p,
     p->NumTextureAnims = num_anims;
     // Each flipbook's frames follow the last one's.
     for (i = 0; i < num_anims; i++) {
-        anims[i].TextureAnimTable = e;
+        anims[i].TextureAnimTable = p32_of(e);
         e += anims[i].NumFrames;
     }
     link_tail(&TextureAnimPackList, &p->Node);
@@ -455,21 +456,22 @@ void textureanimpack_init_anims(TextureAnimPack *p)
 
     for (i = 0; i < p->NumTextureAnims; i++) {
         TextureAnim *a = &p->TextureAnimTable[i];
+        TextureAnimEntry *entries = (TextureAnimEntry *)p32_ptr(a->TextureAnimTable);
         int32_t valid = 1;
 
         for (k = 0; k < a->NumFrames; k++) {
-            TextureAnimEntry *e = &a->TextureAnimTable[k];
+            TextureAnimEntry *e = &entries[k];
             TextureInfo *t = GetTextureInfo(e->NameHash, 0, 0);
 
             if (t != NULL) {
-                e->pTextureInfo = t;
+                e->pTextureInfo = p32_of(t);
                 e->OriginalImageData = t->ImageData;
                 e->OriginalPaletteData = t->PaletteData;
             } else {
                 valid = 0;
-                e->pTextureInfo = NULL;
-                e->OriginalImageData = NULL;
-                e->OriginalPaletteData = NULL;
+                e->pTextureInfo = 0;
+                e->OriginalImageData = 0;
+                e->OriginalPaletteData = 0;
             }
         }
         a->Valid = valid;
@@ -491,6 +493,7 @@ void UpdateTextureAnimations(void)
 
         for (i = 0; i < p->NumTextureAnims; i++) {
             TextureAnim *a = &p->TextureAnimTable[i];
+            TextureAnimEntry *entries = (TextureAnimEntry *)p32_ptr(a->TextureAnimTable);
             int32_t n = a->NumFrames;
             int32_t fps, frame, k;
             float t;
@@ -508,8 +511,8 @@ void UpdateTextureAnimations(void)
             // Frame k shows the pixels frame k + frame had to begin with.
             for (k = 0; k < n; k++) {
                 TextureAnimEntry *src =
-                    &a->TextureAnimTable[rem32(add32(k, frame), n)];
-                TextureInfo *dst = a->TextureAnimTable[k].pTextureInfo;
+                    &entries[rem32(add32(k, frame), n)];
+                TextureInfo *dst = (TextureInfo *)p32_ptr(entries[k].pTextureInfo);
 
                 dst->PaletteData = src->OriginalPaletteData;
                 dst->ImageData = src->OriginalImageData;

@@ -68,7 +68,7 @@ enum {
 
 // WeatherRegion, 128 bytes (type#3901).
 typedef struct WeatherRegion {
-    bNode     Node;                         //   0  bTNode<WeatherRegion>
+    bNode32   Node;                         //   0  bTNode<WeatherRegion>
     uint32_t  NameHash;                     //   8
     uint32_t  GroupNameHash;                //  12
     char      Name[32];                     //  16
@@ -123,11 +123,14 @@ typedef struct WeatherQuery {
     float        Region2_Scale;             // 92
 } WeatherQuery;
 
-#if UINTPTR_MAX == 0xFFFFFFFFu
-typedef char weatherman_layout_check[
+typedef char weatherman_disc_layout_check[
     (sizeof(WeatherRegion) == 128 && offsetof(WeatherRegion, Type) == 80
      && offsetof(WeatherRegion, FarFalloffStart) == 116
-     && sizeof(WeatherRegionPack) == 16 && sizeof(WeatherQuery) == 96
+     && sizeof(WeatherRegionPack) == 16) ? 1 : -1];
+
+#if UINTPTR_MAX == 0xFFFFFFFFu
+typedef char weatherman_layout_check[
+    (sizeof(WeatherQuery) == 96
      && offsetof(WeatherQuery, Region2_Scale) == 92) ? 1 : -1];
 #endif
 
@@ -139,15 +142,15 @@ typedef char weatherman_layout_check[
 // WeatherSetRegionState puts a region it turns off. The static constructor
 // (0x001a8ee8, 0x0019ebd8) links each to itself, which is where these
 // start.
-extern bNode WeatherRegionLists[WEATHER_NUM_TYPES];
-extern bNode WeatherRegionInactiveList;
+extern bNode32 WeatherRegionLists[WEATHER_NUM_TYPES];
+extern bNode32 WeatherRegionInactiveList;
 
 // WeatherRainList .. WeatherWindList, 0x00330d90 .. 0x00330d9c (0x00323e00
 // .. 0x00323e0c): each list by name. Nothing in the image reads them.
-extern bNode *WeatherRainList;
-extern bNode *WeatherFogList;
-extern bNode *WeatherSnowList;
-extern bNode *WeatherWindList;
+extern bNode32 *WeatherRainList;
+extern bNode32 *WeatherFogList;
+extern bNode32 *WeatherSnowList;
+extern bNode32 *WeatherWindList;
 
 // The tweaker's, 0x00330da0 .. 0x00330db4 (0x00323e10 .. 0x00323e24), all
 // 0 in the image. With WeatherUseTweakerValues set, the query gives these

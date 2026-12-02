@@ -75,11 +75,16 @@ typedef struct SceneryInfo {
     uint32_t  NameHash[3];                  //  0  per LOD, 0 for none
     int16_t   FarClipSize[3];               // 12
     int16_t   Dummy;                        // 18
-    eModel   *pModel[3];                    // 20  the loader's
+    uint32_t  pModel[3];                    // 20  eModel *[3], the loader's
     uint8_t   IsFacadeFlag[3];              // 32
     uint8_t   Dummy2;                       // 35
     float     Radius;                       // 36
 } SceneryInfo;                              // 40
+
+static inline eModel *scenery_info_model(const SceneryInfo *info, int k)
+{
+    return (eModel *)p32_ptr(info->pModel[k]);
+}
 
 // SceneryInstance, 48 bytes: one object placed. The rotation is three rows
 // in units of 2^-14.
@@ -106,20 +111,35 @@ typedef struct SceneryTreeNode {
 // ScenerySectionHeader, 56 bytes on the disc, where every word but
 // SectionNumber is 0 and the loader fills the pointers and counts.
 typedef struct ScenerySectionHeader {
-    bNode             Node;                     //  0
+    bNode32           Node;                     //  0
     int32_t           SectionNumber;            //  8
     int32_t           NumPolygonsInMemory;      // 12
     int32_t           NumPolygonsInWorld;       // 16
-    SceneryInfo      *pSceneryInfo;             // 20
+    uint32_t          pSceneryInfo;             // 20  SceneryInfo *
     int32_t           NumSceneryInfo;           // 24
-    SceneryInstance  *pSceneryInstance;         // 28
+    uint32_t          pSceneryInstance;         // 28  SceneryInstance *
     int32_t           NumSceneryInstances;      // 32
-    SceneryTreeNode  *SceneryTreeNodeTable;     // 36
+    uint32_t          SceneryTreeNodeTable;     // 36  SceneryTreeNode *
     int32_t           NumSceneryTreeNodes;      // 40
-    void             *SceneryTreeGroupNodeTable;    // 44
+    uint32_t          SceneryTreeGroupNodeTable;// 44  void *
     int32_t           NumSceneryTreeGroupNodes; // 48
     uint32_t          ViewsVisibleThisFrame;    // 52
 } ScenerySectionHeader;                         // 56
+
+static inline SceneryInfo *scenery_info_table(const ScenerySectionHeader *h)
+{
+    return (SceneryInfo *)p32_ptr(h->pSceneryInfo);
+}
+
+static inline SceneryInstance *scenery_instance_table(const ScenerySectionHeader *h)
+{
+    return (SceneryInstance *)p32_ptr(h->pSceneryInstance);
+}
+
+static inline SceneryTreeNode *scenery_tree_table(const ScenerySectionHeader *h)
+{
+    return (SceneryTreeNode *)p32_ptr(h->SceneryTreeNodeTable);
+}
 
 // The chunk ids.
 #define SCENERY_CONTAINER_ID 0x80034100u
@@ -135,16 +155,16 @@ extern ScenerySectionHeader *ScenerySectionHeaderTable[SCENERY_MAX_SECTIONS];
 
 // ScenerySectionHeaderList, 0x003233c0 (gp-22576). Sections below 90 are
 // added at the tail and the rest at the head.
-extern bNode ScenerySectionHeaderList;
+extern bNode32 ScenerySectionHeaderList;
 
 // VisibleZone, 288 bytes on the disc.
 #define VISIBLE_ZONE_MAX_SECTIONS 64
 #define VISIBLE_ZONE_MAX_POINTS   16
 typedef struct VisibleZone {
-    bNode     Node;                             //   0
+    bNode32   Node;                             //   0
     int32_t   ZoneNumber;                       //   8
     bVector2  Center;                           //  12
-    void     *pCaffeineObj;                     //  20  the editor's
+    uint32_t  pCaffeineObj;                     //  20  void *, the editor's
     int32_t   NumVisibleScenerySections;        //  24
     int16_t   VisibleScenerySections[VISIBLE_ZONE_MAX_SECTIONS];  //  28
     int32_t   NumPerimeterPoints;               // 156
@@ -153,7 +173,7 @@ typedef struct VisibleZone {
 
 // VisibleZoneList, 0x003233c8 (gp-22568). FindVisibleZone moves the zone
 // it finds to the front.
-extern bNode VisibleZoneList;
+extern bNode32 VisibleZoneList;
 
 // pVisibleZoneBoundaryModel, 0x003233d0 (gp-22560): MARKER_BOUNDARY, which
 // RenderBoundary draws along a zone's edge.
@@ -165,9 +185,8 @@ extern eModel *pVisibleZoneBoundaryModel;
 extern int32_t CurrentZoneNumber;
 extern int32_t AdvanceFastBlinkSectionNumber;
 
-#if UINTPTR_MAX == 0xFFFFFFFFu
-typedef char scenery_layout_check[
-    (sizeof(eModel) == 24 && sizeof(SceneryBoundingBox) == 12
+typedef char scenery_disc_layout_check[
+    (sizeof(SceneryBoundingBox) == 12
      && sizeof(SceneryInfo) == 40 && offsetof(SceneryInfo, pModel) == 20
      && offsetof(SceneryInfo, Radius) == 36
      && sizeof(SceneryInstance) == 48
@@ -178,6 +197,10 @@ typedef char scenery_layout_check[
      && sizeof(VisibleZone) == 288
      && offsetof(VisibleZone, NumPerimeterPoints) == 156
      && offsetof(VisibleZone, PerimeterPoints) == 160) ? 1 : -1];
+
+#if UINTPTR_MAX == 0xFFFFFFFFu
+typedef char scenery_layout_check[
+    (sizeof(eModel) == 24) ? 1 : -1];
 #endif
 
 // _GLOBAL_$I$CurrentZoneNumber, 0x0014e718: both lists empty.

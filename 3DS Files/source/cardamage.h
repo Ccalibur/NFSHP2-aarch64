@@ -69,7 +69,7 @@
 // on the disc, bits 0-2 the run's length less one, 3-7 the zone, 8-13 the
 // colour step and 14-31 the dent, z y x, signed six bits each.
 typedef struct BodyDamageInfo {
-    bNode     Node;                         //  0  on BodyDamageInfoList
+    bNode32   Node;                         //  0  on BodyDamageInfoList
     char      Name[32];                     //  8
     uint32_t  NameHash;                     // 40
     bVector2  BBoxMin;                      // 44
@@ -77,8 +77,8 @@ typedef struct BodyDamageInfo {
     bVector2  Center;                       // 60
     int32_t   NumVertices;                  // 68
     int32_t   NumKeys;                      // 72
-    uint32_t *pKeys;                        // 76
-    int32_t  *pVertexIndices;               // 80
+    uint32_t  pKeys;                        // 76  uint32_t *
+    uint32_t  pVertexIndices;               // 80  int32_t *
 } BodyDamageInfo;                           // 84
 
 struct BodyDamage;
@@ -123,14 +123,16 @@ struct CarDamage {
 
 // The pointers move offsets on a 64-bit host; the check is for the
 // handheld, where the layout is the image's.
-#if UINTPTR_MAX == 0xffffffffu
-typedef char cardamage_layout_check[
+typedef char cardamage_disc_layout_check[
     (sizeof(BodyDamageInfo) == 84
      && offsetof(BodyDamageInfo, NameHash) == 40
      && offsetof(BodyDamageInfo, BBoxMin) == 44
      && offsetof(BodyDamageInfo, NumVertices) == 68
-     && offsetof(BodyDamageInfo, pKeys) == 76
-     && sizeof(BodyDamageModel) == 28
+     && offsetof(BodyDamageInfo, pKeys) == 76) ? 1 : -1];
+
+#if UINTPTR_MAX == 0xffffffffu
+typedef char cardamage_layout_check[
+    (sizeof(BodyDamageModel) == 28
      && offsetof(BodyDamage, CompressedDamageAmounts) == 8
      && offsetof(BodyDamage, CompressedTotalDamage) == 40
      && offsetof(BodyDamage, CompressedAppliedDamageAmounts) == 42
@@ -161,7 +163,7 @@ extern const BreakableCarItemInfo BreakableCarItemInfos[CARDAMAGE_ITEMS];
 
 // BodyDamageInfoList (gp-18832) and BodyDamageList (gp-18824), each empty
 // at boot as retail's static constructor leaves them.
-extern bNode BodyDamageInfoList;
+extern bNode32 BodyDamageInfoList;
 extern bNode BodyDamageList;
 
 // ---------------------------------------------------------- the infos

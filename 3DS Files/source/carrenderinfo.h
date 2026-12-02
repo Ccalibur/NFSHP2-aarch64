@@ -150,10 +150,10 @@ struct CarRenderInfo {
     void               *ShadowTexture;                 //  860  TextureInfo *
     void               *ShadowRampTexture;             //  864
     void               *pCarSkinLightMaterial;         //  868
-    bNode               LightFlareList;                //  872
+    bNode32             LightFlareList;                //  872
     uint32_t            CarTimebaseStart;              //  880
     uint32_t            BrokenLightFlags;              //  884  retail's
-    bNode               EmitterList[CARRENDERINFO_NUM_EMITTERS];   //  888
+    bNode32             EmitterList[CARRENDERINFO_NUM_EMITTERS];   //  888
     bSList              EmitterPositionList[CARRENDERINFO_NUM_EMITTER_POSITIONS];
                                                        // 1096
     eReplacementTextureTable SkinReplacementTextureTable[2];     // 1320
@@ -236,11 +236,11 @@ extern void (*gBodyDamageAddModelFn)(BodyDamage *bd, eModel *m,
 
 // afxGetEmitters(bTList<AcidEmitter> *, unsigned int), 0x001272e0: every
 // emitter of that effect onto the list's tail.
-extern void (*gAfxGetEmittersFn)(bNode *list, uint32_t effect_hash);
+extern void (*gAfxGetEmittersFn)(bNode32 *list, uint32_t effect_hash);
 
 // AcidEmitter's deleting destructor (0x00124e20), called with 3 on each
 // emitter ~bTList<AcidEmitter> takes off.
-extern void (*gAcidEmitterDeleteFn)(bNode *emitter, int32_t flags);
+extern void (*gAcidEmitterDeleteFn)(bNode32 *emitter, int32_t flags);
 
 // ---------------------------------------------------------- the methods
 

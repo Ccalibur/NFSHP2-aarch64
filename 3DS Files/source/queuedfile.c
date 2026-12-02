@@ -125,7 +125,8 @@ void queuedfile_static_destruct(void)
 
 void init_queued_files(void)
 {
-    QueuedFileSlotPool = bNewSlotPool(100, 16, "QueuedFileSlotPool", 16);
+    QueuedFileSlotPool = bNewSlotPool((int)sizeof(QueuedFile), 16,
+                                      "QueuedFileSlotPool", 16);
 }
 
 void close_queued_files(void)

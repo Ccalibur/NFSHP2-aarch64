@@ -98,7 +98,9 @@ void carloader_destruct(CarLoader *cl)
 
 void init_car_loader(void)
 {
-    LoadedCarSlotPool = bNewSlotPool(48, 42, "LoadedCarSlotPool", 16);
+    int sz = (int)(sizeof(LoadedCar) > sizeof(LoadedSkin)
+                   ? sizeof(LoadedCar) : sizeof(LoadedSkin));
+    LoadedCarSlotPool = bNewSlotPool(sz, 42, "LoadedCarSlotPool", 16);
 }
 
 void close_car_loader(void)

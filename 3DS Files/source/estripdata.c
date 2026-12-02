@@ -91,10 +91,10 @@ void ecall_damage_vertex_function_for_every_vertex(eModel *m, void *user,
         return;
     n = s->NumStrips;
     for (i = 0; i < n; i++) {
-        eStripEntry *e = (eStripEntry *)s->StripEntryTable + i;
+        eStripEntry *e = (eStripEntry *)p32_ptr(s->StripEntryTable) + i;
         int32_t      polys = e->Flags & ESTRIP_SCUFFS;
         int32_t      nv = e->NumVerts;
-        uint8_t     *d = e->Data;
+        uint8_t     *d = (uint8_t *)p32_ptr(e->Data);
         int32_t      any = 0;
         int32_t      v;
 

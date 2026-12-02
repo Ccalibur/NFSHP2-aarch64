@@ -656,11 +656,15 @@ tCopManager *copmanager_construct(tCopManager *m)
     m->CopSpeakers.Head = 0;
     m->CopSpeakers.Tail = 0;
     m->CopSpeakers.Full = 0;
-    PursuitSlotPool = bNewSlotPool(TPURSUIT_SLOT_SIZE, 6,
-                                   "PursuitSlotPool", 16);
-    CopSlotPool = bNewSlotPool(TAICOP_SLOT_SIZE, 6, "CopSlotPool", 16);
-    SpikeStripSlotPool = bNewSlotPool(TSPIKESTRIP_SLOT_SIZE, 10,
-                                      "SpikeStripSlotPool", 16);
+    PursuitSlotPool = bNewSlotPool(
+        (int)sizeof(tPursuit) > TPURSUIT_SLOT_SIZE ? (int)sizeof(tPursuit) : TPURSUIT_SLOT_SIZE,
+        6, "PursuitSlotPool", 16);
+    CopSlotPool = bNewSlotPool(
+        (int)sizeof(tAICop) > TAICOP_SLOT_SIZE ? (int)sizeof(tAICop) : TAICOP_SLOT_SIZE,
+        6, "CopSlotPool", 16);
+    SpikeStripSlotPool = bNewSlotPool(
+        (int)sizeof(tSpikeStrip) > TSPIKESTRIP_SLOT_SIZE ? (int)sizeof(tSpikeStrip) : TSPIKESTRIP_SLOT_SIZE,
+        10, "SpikeStripSlotPool", 16);
     for (i = COPMANAGER_MAX_PURSUITS - 1; i >= 0; i--)
         m->PursuitsById[i] = NULL;
     m->New76 = NULL;

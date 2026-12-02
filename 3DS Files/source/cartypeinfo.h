@@ -42,6 +42,7 @@
 #include <stdint.h>
 
 #include "bvector.h"
+#include "p32.h"
 #include "bmatrix.h"
 #include "camerainfo.h"
 #include "engine.h"
@@ -208,9 +209,14 @@ typedef struct CarTypeInfo {
     int8_t          AvailableSkins[10];                  // 1348
     uint8_t         Dummy[6];                            // 1358
     int32_t         DefaultSkinNumber;                   // 1364
-    const CarSpecs *pCarSpecs;                           // 1368
+    uint32_t        pCarSpecs;                           // 1368  const CarSpecs *
     int32_t         Pad1;                                // 1372
 } CarTypeInfo;
+
+static inline const CarSpecs *cartypeinfo_specs(const CarTypeInfo *ct)
+{
+    return (const CarSpecs *)p32_ptr(ct->pCarSpecs);
+}
 
 // 12CarUsageType, UsageType's values, named as the stabs name them. Car's
 // constructor picks the sound by them and gives a traffic car no CarDamage.
@@ -222,11 +228,12 @@ typedef struct CarTypeInfo {
 // single term -- unlike Engine, this one does fit the CARSTATE_SLACK
 // shape. pCarSpecs also forces the whole struct to 8-byte alignment on a
 // 64-bit host, so the tail pads out; sizeof is checked with that in mind.
-#define CARTYPEINFO_SLACK ((size_t)(sizeof(void *) - 4))
+#define CARTYPEINFO_SLACK ((size_t)0)
 
 #ifndef CARTYPEINFO_NO_ASSERT
 typedef char cartypeinfo_layout_check[
-    (offsetof(CarTypeInfo, ManufacturerName)  ==  192
+    (sizeof(CarTypeInfo) == 1376
+     && offsetof(CarTypeInfo, ManufacturerName)   ==  192
      && offsetof(CarTypeInfo, HeadlightPosition)  == 208
      && offsetof(CarTypeInfo, HeadlightFOV)       == 224
      && offsetof(CarTypeInfo, HighPerformance)    == 228

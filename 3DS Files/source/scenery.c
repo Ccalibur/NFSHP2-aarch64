@@ -17,8 +17,8 @@ void (*gEModelInitFn)(eModel *m, uint32_t name_hash);
 void (*gEModelDestroyFn)(eModel *m, int32_t flags);
 
 ScenerySectionHeader *ScenerySectionHeaderTable[SCENERY_MAX_SECTIONS];
-bNode ScenerySectionHeaderList;
-bNode VisibleZoneList;
+bNode32 ScenerySectionHeaderList;
+bNode32 VisibleZoneList;
 eModel *pVisibleZoneBoundaryModel;
 int32_t CurrentZoneNumber = -1;        // none yet, in the image's .sdata
 int32_t AdvanceFastBlinkSectionNumber;
@@ -61,48 +61,21 @@ static uint8_t *next_chunk(uint8_t *chunk)
     return chunk + 8 + bchunk_u32(chunk + 4);
 }
 
-static void add_head(bNode *list, bNode *n)
-{
-    bNode *first = list->next;
-
-    list->next = n;
-    first->prev = n;
-    n->prev = list;
-    n->next = first;
-}
-
-static void add_tail(bNode *list, bNode *n)
-{
-    bNode *last = list->prev;
-
-    last->next = n;
-    list->prev = n;
-    n->prev = last;
-    n->next = list;
-}
-
-static void unlink_node(bNode *n)
-{
-    n->prev->next = n->next;
-    n->next->prev = n->prev;
-}
-
 void scenery_static_init(void)
 {
-    ScenerySectionHeaderList.prev = &ScenerySectionHeaderList;
-    VisibleZoneList.prev = &VisibleZoneList;
-    ScenerySectionHeaderList.next = &ScenerySectionHeaderList;
-    VisibleZoneList.next = &VisibleZoneList;
+    bnode32_init_head(&ScenerySectionHeaderList);
+    bnode32_init_head(&VisibleZoneList);
 }
 
 // bTList<T>'s destructor: each node unlinked and deleted, which for a bNode
 // is __builtin_delete, bFree.
-static void close_list(bNode *list)
+static void close_list(bNode32 *list)
 {
-    while (list->next != list) {
-        bNode *n = list->next;
+    bnode32_ensure(list);
+    while (!bnode32_empty(list)) {
+        bNode32 *n = bnode32_next(list);
 
-        unlink_node(n);
+        bnode32_remove(n);
         bFree(n);
     }
 }
@@ -129,21 +102,21 @@ int32_t scenery_loader(uint8_t *chunk)
                 h = (ScenerySectionHeader *)(void *)payload16(c);
                 ScenerySectionHeaderTable[h->SectionNumber] = h;
                 if (h->SectionNumber < 90)
-                    add_tail(&ScenerySectionHeaderList, &h->Node);
+                    bnode32_add_tail(&ScenerySectionHeaderList, &h->Node);
                 else
-                    add_head(&ScenerySectionHeaderList, &h->Node);
+                    bnode32_add_head(&ScenerySectionHeaderList, &h->Node);
             } else if (id == SCENERY_INFO_ID) {
-                h->pSceneryInfo = (SceneryInfo *)(void *)(c + 8);
+                h->pSceneryInfo = p32_of(c + 8);
                 h->NumSceneryInfo = (int32_t)(size / sizeof(SceneryInfo));
             } else if (id == SCENERY_INSTANCE_ID) {
                 uint8_t *a = payload16(c);
 
-                h->pSceneryInstance = (SceneryInstance *)(void *)a;
+                h->pSceneryInstance = p32_of(a);
                 h->NumSceneryInstances = (int32_t)(
                     (size - (uint32_t)(a - (c + 8)))
                     / sizeof(SceneryInstance));
             } else if (id == SCENERY_TREE_ID) {
-                h->SceneryTreeNodeTable = (SceneryTreeNode *)(void *)(c + 8);
+                h->SceneryTreeNodeTable = p32_of(c + 8);
                 h->NumSceneryTreeNodes =
                     (int32_t)(size / sizeof(SceneryTreeNode));
             }
@@ -151,13 +124,13 @@ int32_t scenery_loader(uint8_t *chunk)
         // The pointer is stored before Init is called; a LOD with no name
         // keeps the disc's 0.
         for (i = 0; i < h->NumSceneryInfo; i++) {
-            SceneryInfo *info = &h->pSceneryInfo[i];
+            SceneryInfo *info = &scenery_info_table(h)[i];
 
             for (k = 0; k < 3; k++) {
                 if (info->NameHash[k] != 0) {
                     eModel *m = model_new();
 
-                    info->pModel[k] = m;
+                    info->pModel[k] = p32_of(m);
                     model_init(m, info->NameHash[k]);
                 }
             }
@@ -173,8 +146,8 @@ int32_t scenery_loader(uint8_t *chunk)
         for (i = 0; i < n; i++) {
             VisibleZone *z = (VisibleZone *)(void *)(chunk + 8) + i;
 
-            add_tail(&VisibleZoneList, &z->Node);
-            z->pCaffeineObj = NULL;
+            bnode32_add_tail(&VisibleZoneList, &z->Node);
+            z->pCaffeineObj = 0;
         }
         return 1;
     }
@@ -190,14 +163,14 @@ int32_t scenery_unloader(uint8_t *chunk)
             (ScenerySectionHeader *)(void *)payload16(chunk + 8);
         int32_t i, k;
 
-        unlink_node(&h->Node);
+        bnode32_remove(&h->Node);
         ScenerySectionHeaderTable[h->SectionNumber] = NULL;
         for (i = 0; i < h->NumSceneryInfo; i++) {
-            SceneryInfo *info = &h->pSceneryInfo[i];
+            SceneryInfo *info = &scenery_info_table(h)[i];
 
             for (k = 0; k < 3; k++)
-                if (info->pModel[k] != NULL)
-                    model_destroy(info->pModel[k], 3);
+                if (info->pModel[k] != 0)
+                    model_destroy(scenery_info_model(info, k), 3);
         }
         return 1;
     }
@@ -206,7 +179,7 @@ int32_t scenery_unloader(uint8_t *chunk)
         int32_t i;
 
         for (i = 0; i < n; i++)
-            unlink_node(&((VisibleZone *)(void *)(chunk + 8) + i)->Node);
+            bnode32_remove(&((VisibleZone *)(void *)(chunk + 8) + i)->Node);
         return 1;
     }
     return 0;
@@ -214,34 +187,40 @@ int32_t scenery_unloader(uint8_t *chunk)
 
 SceneryInfo *scenery_find_info(uint32_t name_hash)
 {
-    bNode *n;
+    bNode32 *n;
     int32_t i;
 
-    for (n = ScenerySectionHeaderList.next; n != &ScenerySectionHeaderList;
-         n = n->next) {
+    bnode32_ensure(&ScenerySectionHeaderList);
+    for (n = bnode32_next(&ScenerySectionHeaderList);
+         n != &ScenerySectionHeaderList;
+         n = bnode32_next(n)) {
         ScenerySectionHeader *h = (ScenerySectionHeader *)(void *)n;
+        SceneryInfo *infos = scenery_info_table(h);
 
         for (i = 0; i < h->NumSceneryInfo; i++)
-            if (h->pSceneryInfo[i].NameHash[0] == name_hash)
-                return &h->pSceneryInfo[i];
+            if (infos[i].NameHash[0] == name_hash)
+                return &infos[i];
     }
     return NULL;
 }
 
 SceneryInstance *scenery_find_instance_by_hash(uint32_t name_hash)
 {
-    bNode *n;
+    bNode32 *n;
     int32_t i;
 
-    for (n = ScenerySectionHeaderList.next; n != &ScenerySectionHeaderList;
-         n = n->next) {
+    bnode32_ensure(&ScenerySectionHeaderList);
+    for (n = bnode32_next(&ScenerySectionHeaderList);
+         n != &ScenerySectionHeaderList;
+         n = bnode32_next(n)) {
         ScenerySectionHeader *h = (ScenerySectionHeader *)(void *)n;
+        SceneryInstance *insts = scenery_instance_table(h);
+        SceneryInfo *infos = scenery_info_table(h);
 
         for (i = 0; i < h->NumSceneryInstances; i++) {
-            SceneryInstance *s = &h->pSceneryInstance[i];
+            SceneryInstance *s = &insts[i];
 
-            if (h->pSceneryInfo[s->SceneryInfoNumber].NameHash[0]
-                == name_hash)
+            if (infos[s->SceneryInfoNumber].NameHash[0] == name_hash)
                 return s;
         }
     }
@@ -254,7 +233,7 @@ SceneryInstance *scenery_find_instance(int32_t section, int32_t index)
 
     if (h == NULL)
         return NULL;
-    return &h->pSceneryInstance[index];
+    return &scenery_instance_table(h)[index];
 }
 
 // Both halves of the test are `a <= y && y < b`, so a vertex on the line
@@ -282,15 +261,17 @@ int32_t scenery_is_point_in_poly(const bVector2 *pt, const bVector2 *poly,
 
 VisibleZone *scenery_find_visible_zone(const bVector2 *pt)
 {
-    bNode *n;
+    bNode32 *n;
 
-    for (n = VisibleZoneList.next; n != &VisibleZoneList; n = n->next) {
+    bnode32_ensure(&VisibleZoneList);
+    for (n = bnode32_next(&VisibleZoneList); n != &VisibleZoneList;
+         n = bnode32_next(n)) {
         VisibleZone *z = (VisibleZone *)(void *)n;
 
         if (scenery_is_point_in_poly(pt, z->PerimeterPoints,
                                      z->NumPerimeterPoints)) {
-            unlink_node(n);
-            add_head(&VisibleZoneList, n);
+            bnode32_remove(n);
+            bnode32_add_head(&VisibleZoneList, n);
             return z;
         }
     }
@@ -396,7 +377,7 @@ void scenery_flip_objects_on_backwards_track(ScenerySectionHeader *h)
     int32_t i, r, k;
 
     for (i = 0; i < h->NumSceneryInstances; i++) {
-        SceneryInstance *s = &h->pSceneryInstance[i];
+        SceneryInstance *s = &scenery_instance_table(h)[i];
         bMatrix4 m;
         float *row[3];
 

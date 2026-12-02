@@ -1038,7 +1038,7 @@ void dynamiccollisionbody_destroy(DynamicCollisionBody *d, int32_t flags)
 void dynamiccollisionbody_build_bounding_volumes(DynamicCollisionBody *d)
 {
     const VCPolyhedron *poly = d->Body.pPoly;
-    const VCVertex *v = poly->pVertices;
+    const VCVertex *v = vc_poly_vertices(poly);
     int32_t n = poly->NumVertices;
     int32_t i;
     float radius = 0.0f, cylinder = 0.0f, top = 0.0f, base = 0.0f;

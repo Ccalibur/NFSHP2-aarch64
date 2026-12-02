@@ -52,8 +52,8 @@ int32_t SkyInitModel(eModel *model, bMatrix4 *matrix, uint32_t name_hash)
     // kind whose first LOD has it.
     info = scenery_find_info(name_hash);
     for (i = 0; i < 3; i++) {
-        if (info->pModel[i] != NULL) {
-            emodel_uninit(info->pModel[i]);
+        if (info->pModel[i] != 0) {
+            emodel_uninit(scenery_info_model(info, i));
         }
     }
     return 1;

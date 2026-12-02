@@ -103,7 +103,7 @@ struct Chopper {
     Sound3d            *pChopperSound;      //   0  ChopperSound *
     WorldObject        *WorldObj;           //   4  "TRACK_HELICOPTER"
     TopologyCoordinate  TopologyCoord;      //   8
-    bNode               DustEmitters;       // 712  bTList<AcidEmitter>
+    bNode32             DustEmitters;       // 712  bTList<AcidEmitter>
     float               TimeUntilThink;     // 720
     struct Car         *CurrentCar;         // 724
     ChopperPlan         Plan;               // 728

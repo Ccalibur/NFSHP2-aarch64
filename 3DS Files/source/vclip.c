@@ -289,11 +289,12 @@ void vctf_transform_vertex(VCTransformedFeature *tf, const VCTransform *x,
 void vctf_transform_edge(VCTransformedFeature *tf, const VCTransform *x,
                          VCEdge *e)
 {
+    VCVoronoiPlane *ep = vc_edge_planes(e);
     bVector3 h, t;
 
     tf->pFeature = &e->Feature;
-    h = vctransform_transform_point(x, vpos(e->pPlanes[1].Neighbor));
-    t = vctransform_transform_point(x, vpos(e->pPlanes[0].Neighbor));
+    h = vctransform_transform_point(x, vpos(vc_neighbor(&ep[1])));
+    t = vctransform_transform_point(x, vpos(vc_neighbor(&ep[0])));
     tf->Head = h;
     tf->Tail = t;
     tf->Edge.x = h.x - t.x;
@@ -332,14 +333,14 @@ int32_t vcclip_clip_planes(VCVoronoiClip *c, VCTransformedFeature *xedge,
 
         if (dt < 0.0f) {
             if (dh < 0.0f) {
-                c->NeighborMin = pl->Neighbor;
-                c->NeighborMax = pl->Neighbor;
+                c->NeighborMin = vc_neighbor(pl);
+                c->NeighborMax = vc_neighbor(pl);
                 return 0;
             }
             lambda = dt / (dt - dh);
             if (c->LambdaMin < lambda) {
                 c->LambdaMin = lambda;
-                c->NeighborMin = pl->Neighbor;
+                c->NeighborMin = vc_neighbor(pl);
                 if (c->LambdaMax < lambda)
                     return 0;
             }
@@ -347,7 +348,7 @@ int32_t vcclip_clip_planes(VCVoronoiClip *c, VCTransformedFeature *xedge,
             lambda = dt / (dt - dh);
             if (lambda < c->LambdaMax) {
                 c->LambdaMax = lambda;
-                c->NeighborMax = pl->Neighbor;
+                c->NeighborMax = vc_neighbor(pl);
                 if (lambda < c->LambdaMin)
                     return 0;
             }
@@ -471,8 +472,8 @@ void vcwitness_init(VCWitness *w, VCPolyhedron *p1, VCPolyhedron *p2)
     w->CP2.x = 0.0f;
     w->CP2.y = 0.0f;
     w->CP2.z = 0.0f;
-    w->F1 = (VCFeature *)p1->pVertices;
-    w->F2 = (VCFeature *)p2->pVertices;
+    w->F1 = (VCFeature *)vc_poly_vertices(p1);
+    w->F2 = (VCFeature *)vc_poly_vertices(p2);
     w->P1 = p1;
     w->P2 = p2;
     w->SwitchState = 0;
@@ -535,17 +536,23 @@ int32_t vcwitness_check_vertex_vertex(VCWitness *w, VCTransform *x12,
     int32_t i;
 
     vctf_transform_vertex(xf1, x12, a);
-    for (i = 0; i < b->Feature.NumPlanes; i++) {
-        if (plane_dist(&b->pPlanes[i].Plane, &xf1->Head) < 0.0f) {
-            set_second(w, b->pPlanes[i].Neighbor);
-            return 0;
+    {
+        VCVoronoiPlane *bp = vc_vertex_planes(b);
+        for (i = 0; i < b->Feature.NumPlanes; i++) {
+            if (plane_dist(&bp[i].Plane, &xf1->Head) < 0.0f) {
+                set_second(w, vc_neighbor(&bp[i]));
+                return 0;
+            }
         }
     }
     vctf_transform_vertex(xf2, x21, b);
-    for (i = 0; i < a->Feature.NumPlanes; i++) {
-        if (plane_dist(&a->pPlanes[i].Plane, &xf2->Head) < 0.0f) {
-            set_first(w, a->pPlanes[i].Neighbor);
-            return 0;
+    {
+        VCVoronoiPlane *ap = vc_vertex_planes(a);
+        for (i = 0; i < a->Feature.NumPlanes; i++) {
+            if (plane_dist(&ap[i].Plane, &xf2->Head) < 0.0f) {
+                set_first(w, vc_neighbor(&ap[i]));
+                return 0;
+            }
         }
     }
 
@@ -577,17 +584,20 @@ int32_t vcwitness_check_vertex_edge(VCWitness *w, VCTransform *x12,
     int32_t i;
 
     vctf_transform_vertex(xf1, x12, v);
-    for (i = 0; i < 4; i++) {
-        if (plane_dist(&e->pPlanes[i].Plane, &xf1->Head) < 0.0f) {
-            set_second(w, e->pPlanes[i].Neighbor);
-            return 0;
+    {
+        VCVoronoiPlane *ep = vc_edge_planes(e);
+        for (i = 0; i < 4; i++) {
+            if (plane_dist(&ep[i].Plane, &xf1->Head) < 0.0f) {
+                set_second(w, vc_neighbor(&ep[i]));
+                return 0;
+            }
         }
     }
 
     vctf_transform_edge(xf2, x21, e);
     vcclip_init(&clip);
     vp = vpos(&v->Feature);
-    r = vcclip_clip_vertex_planes(&clip, xf2, &vp, v->pPlanes,
+    r = vcclip_clip_vertex_planes(&clip, xf2, &vp, vc_vertex_planes(v),
                                   v->Feature.NumPlanes);
     if (r != NULL) {
         set_first(w, r);
@@ -601,7 +611,7 @@ int32_t vcwitness_check_vertex_edge(VCWitness *w, VCTransform *x12,
     }
 
     *first_cp(w) = vpos(&v->Feature);
-    tail = vpos(e->pPlanes[0].Neighbor);
+    tail = vpos(vc_neighbor(&vc_edge_planes(e)[0]));
     dir = edge_dir(e);
     d = sub3(&xf1->Head, &tail);
     t = dot3(&d, &dir);
@@ -634,17 +644,20 @@ int32_t vcwitness_check_vertex_face(VCWitness *w, VCTransform *x12,
     (void)xf2;
 
     vctf_transform_vertex(xf1, x12, v);
-    for (i = 0; i < f->Feature.NumPlanes; i++) {
-        float d = plane_dist(&f->pPlanes[i].Plane, &xf1->Head);
+    {
+        VCVoronoiPlane *fp = vc_face_planes(f);
+        for (i = 0; i < f->Feature.NumPlanes; i++) {
+            float d = plane_dist(&fp[i].Plane, &xf1->Head);
 
-        if (d < least) {
-            least = d;
-            worst = i;
+            if (d < least) {
+                least = d;
+                worst = i;
+            }
         }
-    }
-    if (worst != -1) {
-        set_second(w, f->pPlanes[worst].Neighbor);
-        return 0;
+        if (worst != -1) {
+            set_second(w, vc_neighbor(&fp[worst]));
+            return 0;
+        }
     }
 
     pv = vpos(&v->Feature);
@@ -656,20 +669,24 @@ int32_t vcwitness_check_vertex_face(VCWitness *w, VCTransform *x12,
         return 2;
     }
 
-    for (i = 0; i < v->Feature.NumPlanes; i++) {
-        VCEdge *e = (VCEdge *)v->pPlanes[i].Neighbor;
-        VCFeature *other = e->pPlanes[0].Neighbor;
-        VCTransformedFeature tf;
-        float o;
+    {
+        VCVoronoiPlane *vp = vc_vertex_planes(v);
+        for (i = 0; i < v->Feature.NumPlanes; i++) {
+            VCEdge *e = (VCEdge *)vc_neighbor(&vp[i]);
+            VCVoronoiPlane *ep = vc_edge_planes(e);
+            VCFeature *other = vc_neighbor(&ep[0]);
+            VCTransformedFeature tf;
+            float o;
 
-        if (other == &v->Feature)
-            other = e->pPlanes[1].Neighbor;
-        tf.pFeature = NULL;
-        vctf_transform_vertex(&tf, x12, (VCVertex *)other);
-        o = plane_dist(&f->Plane, &tf.Head);
-        if ((h < 0.0f && h < o) || (0.0f < h && o < h)) {
-            set_first(w, &e->Feature);
-            return 0;
+            if (other == &v->Feature)
+                other = vc_neighbor(&ep[1]);
+            tf.pFeature = NULL;
+            vctf_transform_vertex(&tf, x12, (VCVertex *)other);
+            o = plane_dist(&f->Plane, &tf.Head);
+            if ((h < 0.0f && h < o) || (0.0f < h && o < h)) {
+                set_first(w, &e->Feature);
+                return 0;
+            }
         }
     }
 
@@ -688,7 +705,7 @@ int32_t vcwitness_check_vertex_face(VCWitness *w, VCTransform *x12,
     bf = f;
     best = h;
     for (i = 0; i < count; i++) {
-        VCFace *face = &p->pFaces[i];
+        VCFace *face = &vc_poly_faces(p)[i];
         float fd = plane_dist(&face->Plane, &xf1->Head);
 
         if (best < fd) {
@@ -717,7 +734,7 @@ int32_t vcwitness_sub_check_edge_edge(VCWitness *w,
     VCFeature *r;
 
     vcclip_init(&clip);
-    r = vcclip_clip_vertex_planes(&clip, xf, NULL, edge->pPlanes, 2);
+    r = vcclip_clip_vertex_planes(&clip, xf, NULL, vc_edge_planes(edge), 2);
     if (r != NULL) {
         if (which == w->SwitchState)
             w->F1 = r;
@@ -729,7 +746,7 @@ int32_t vcwitness_sub_check_edge_edge(VCWitness *w,
         w->Distance = 0.0f;
         return 2;
     }
-    r = vcclip_clip_face_planes(&clip, xf, NULL, &edge->pPlanes[2], 2);
+    r = vcclip_clip_face_planes(&clip, xf, NULL, &vc_edge_planes(edge)[2], 2);
     if (r != NULL) {
         if (which == w->SwitchState)
             w->F1 = r;
@@ -752,8 +769,9 @@ int32_t vcwitness_sub_check_edge_edge(VCWitness *w,
 static bVector3 closest_on_edge(const VCEdge *a, const bVector3 *otail,
                                 const bVector3 *odir, float parallel)
 {
-    bVector3 tail = vpos(a->pPlanes[0].Neighbor);
-    bVector3 head = vpos(a->pPlanes[1].Neighbor);
+    VCVoronoiPlane *ap = vc_edge_planes(a);
+    bVector3 tail = vpos(vc_neighbor(&ap[0]));
+    bVector3 head = vpos(vc_neighbor(&ap[1]));
     bVector3 da = edge_dir(a);
     bVector3 ot = *otail;
     bVector3 diff, dbc, perp;
@@ -785,7 +803,7 @@ static bVector3 closest_on_edge(const VCEdge *a, const bVector3 *otail,
 // The foot of the perpendicular from p onto edge b's line, in b's frame.
 static bVector3 foot_on_line(const VCEdge *b, const bVector3 *p)
 {
-    bVector3 bt = vpos(b->pPlanes[0].Neighbor);
+    bVector3 bt = vpos(vc_neighbor(&vc_edge_planes(b)[0]));
     bVector3 dir = edge_dir(b);
     bVector3 d = sub3(p, &bt);
 
@@ -852,7 +870,7 @@ int32_t vcwitness_check_edge_face(VCWitness *w, VCTransform *x12,
 
     vctf_transform_edge(xf1, x12, e);
     vcclip_init(&clip);
-    if (vcclip_clip_planes(&clip, xf1, f->pPlanes, f->Feature.NumPlanes)) {
+    if (vcclip_clip_planes(&clip, xf1, vc_face_planes(f), f->Feature.NumPlanes)) {
         bVector3 pmin = point_at(xf1, clip.LambdaMin);
         bVector3 pmax = point_at(xf1, clip.LambdaMax);
         float dmin = plane_dist(&f->Plane, &pmin);
@@ -866,41 +884,44 @@ int32_t vcwitness_check_edge_face(VCWitness *w, VCTransform *x12,
             if (clip.NeighborMin != NULL)
                 set_second(w, clip.NeighborMin);
             else
-                set_first(w, e->pPlanes[0].Neighbor);
+                set_first(w, vc_neighbor(&vc_edge_planes(e)[0]));
         } else {
             if (clip.NeighborMax != NULL)
                 set_second(w, clip.NeighborMax);
             else
-                set_first(w, e->pPlanes[1].Neighbor);
+                set_first(w, vc_neighbor(&vc_edge_planes(e)[1]));
         }
         return 0;
     }
 
-    for (i = 0; i < f->Feature.NumPlanes; i++) {
-        VCEdge *g = (VCEdge *)f->pPlanes[i].Neighbor;
-        VCTransformedFeature tf;
-        VCVoronoiClip clip2;
-        VCFeature *r2;
-        bVector3 dg, q, p, qg;
-        float dist;
+    {
+        VCVoronoiPlane *fp = vc_face_planes(f);
+        for (i = 0; i < f->Feature.NumPlanes; i++) {
+            VCEdge *g = (VCEdge *)vc_neighbor(&fp[i]);
+            VCTransformedFeature tf;
+            VCVoronoiClip clip2;
+            VCFeature *r2;
+            bVector3 dg, q, p, qg;
+            float dist;
 
-        tf.pFeature = NULL;
-        vctf_transform_edge(&tf, x21, g);
-        dg = vctransform_transform_vector(x21, edge_dir(g));
-        q = closest_on_edge(e, &tf.Tail, &dg, VC_EF_PARALLEL);
-        q.pad = 0.0f;
-        p = vctransform_transform_point(x12, q);
-        qg = foot_on_line(g, &p);
-        dist = vc_dist_between(&p, &qg);
+            tf.pFeature = NULL;
+            vctf_transform_edge(&tf, x21, g);
+            dg = vctransform_transform_vector(x21, edge_dir(g));
+            q = closest_on_edge(e, &tf.Tail, &dg, VC_EF_PARALLEL);
+            q.pad = 0.0f;
+            p = vctransform_transform_point(x12, q);
+            qg = foot_on_line(g, &p);
+            dist = vc_dist_between(&p, &qg);
 
-        vcclip_init(&clip2);
-        r2 = vcclip_clip_vertex_planes(&clip2, xf1, NULL, g->pPlanes, 2);
-        if (clip2.Penetration)
-            return 2;               // Distance is left as it was
-        if (i == 0 || dist < least) {
-            best_r2 = r2;
-            least = dist;
-            best_g = g;
+            vcclip_init(&clip2);
+            r2 = vcclip_clip_vertex_planes(&clip2, xf1, NULL, vc_edge_planes(g), 2);
+            if (clip2.Penetration)
+                return 2;               // Distance is left as it was
+            if (i == 0 || dist < least) {
+                best_r2 = r2;
+                least = dist;
+                best_g = g;
+            }
         }
     }
     if (best_r2 != NULL)
@@ -933,7 +954,7 @@ static VCFeature *vclip_random_vertex(VCPolyhedron *p)
     int32_t r = gVClipWorldRandomFn != NULL
         ? gVClipWorldRandomFn(p->NumVertices) : 0;
 
-    return &p->pVertices[r].Feature;
+    return &vc_poly_vertices(p)[r].Feature;
 }
 
 // Retail's 0x001d2390 (the demo's 0x001c8200). The two transforms, then up
@@ -1074,15 +1095,16 @@ void vcwitness_plot_to_caffeine(VCWitness *w, bMatrix4 *m1, bMatrix4 *m2)
 // reverse if it is its tail. Distance measured at the vertex.
 void vcvertex_set_voronoi_planes(VCVertex *v)
 {
+    VCVoronoiPlane *vp = vc_vertex_planes(v);
     int32_t i;
 
     for (i = 0; i < v->Feature.NumPlanes; i++) {
-        VCVoronoiPlane *pl = &v->pPlanes[i];
-        VCEdge *e = (VCEdge *)pl->Neighbor;
+        VCVoronoiPlane *pl = &vp[i];
+        VCEdge *e = (VCEdge *)vc_neighbor(pl);
         bVector3 n = edge_dir(e);
         bVector3 p;
 
-        if (e->pPlanes[1].Neighbor != &v->Feature)
+        if (vc_neighbor(&vc_edge_planes(e)[1]) != &v->Feature)
             n = zero_minus(&n);
         set_normal(&pl->Plane, &n);
         p = vpos(&v->Feature);
@@ -1094,17 +1116,19 @@ void vcvertex_set_voronoi_planes(VCVertex *v)
 VCEdge *vcvertex_get_next_edge_in_face(VCVertex *v, VCEdge *last,
                                        VCFace *face)
 {
+    VCVoronoiPlane *vp = vc_vertex_planes(v);
+    VCVoronoiPlane *fp = vc_face_planes(face);
     int32_t i, j, nv = v->Feature.NumPlanes;
 
     for (i = 0; i < nv; i++) {
-        VCFeature *e = v->pPlanes[i].Neighbor;
+        VCFeature *e = vc_neighbor(&vp[i]);
         int32_t nf;
 
         if (e == (VCFeature *)last)
             continue;
         nf = face->Feature.NumPlanes;
         for (j = 0; j < nf; j++) {
-            if (face->pPlanes[j].Neighbor == e)
+            if (vc_neighbor(&fp[j]) == e)
                 return (VCEdge *)e;
         }
     }
@@ -1124,13 +1148,14 @@ void vcvertex_move(VCVertex *v, const bVector3 *d)
 // head. Left alone if the face does not list the edge.
 static void edge_face_plane(VCEdge *e, int32_t k, const bVector3 *head)
 {
-    VCVoronoiPlane *pl = &e->pPlanes[k];
-    VCFace *face = (VCFace *)pl->Neighbor;
+    VCVoronoiPlane *pl = &vc_edge_planes(e)[k];
+    VCFace *face = (VCFace *)vc_neighbor(pl);
+    VCVoronoiPlane *fp = vc_face_planes(face);
     int32_t i, nf = face->Feature.NumPlanes;
 
     for (i = 0; i < nf; i++) {
-        if (face->pPlanes[i].Neighbor == &e->Feature) {
-            bVector3 fn = plane_normal(&face->pPlanes[i].Plane);
+        if (vc_neighbor(&fp[i]) == &e->Feature) {
+            bVector3 fn = plane_normal(&fp[i].Plane);
             bVector3 n = zero_minus(&fn);
 
             set_normal(&pl->Plane, &n);
@@ -1144,16 +1169,16 @@ static void edge_face_plane(VCEdge *e, int32_t k, const bVector3 *head)
 // from its head, and planes 2 and 3 out of the two faces' edge planes.
 void vcedge_set_voronoi_planes(VCEdge *e)
 {
-    VCVoronoiPlane *pl = e->pPlanes;
+    VCVoronoiPlane *pl = vc_edge_planes(e);
     bVector3 d = edge_dir(e);
     bVector3 nd = zero_minus(&d);
     bVector3 tail, head;
 
     set_normal(&pl[0].Plane, &d);
-    tail = vpos(pl[0].Neighbor);
+    tail = vpos(vc_neighbor(&pl[0]));
     pl[0].Plane.CompressedPlaneDistance = dot3(&tail, &d);
     set_normal(&pl[1].Plane, &nd);
-    head = vpos(pl[1].Neighbor);
+    head = vpos(vc_neighbor(&pl[1]));
     pl[1].Plane.CompressedPlaneDistance = dot3(&head, &nd);
     edge_face_plane(e, 2, &head);
     edge_face_plane(e, 3, &head);
@@ -1165,12 +1190,13 @@ void vcedge_set_voronoi_planes(VCEdge *e)
 // edge is used without a test for none.
 void vcface_set_voronoi_planes(VCFace *f)
 {
+    VCVoronoiPlane *fp = vc_face_planes(f);
     int32_t i;
 
     for (i = 0; i < f->Feature.NumPlanes; i++) {
-        VCVoronoiPlane *pl = &f->pPlanes[i];
-        VCEdge *e = (VCEdge *)pl->Neighbor;
-        VCVertex *tail = (VCVertex *)e->pPlanes[0].Neighbor;
+        VCVoronoiPlane *pl = &fp[i];
+        VCEdge *e = (VCEdge *)vc_neighbor(pl);
+        VCVertex *tail = (VCVertex *)vc_neighbor(&vc_edge_planes(e)[0]);
         bVector3 fn = plane_normal(&f->Plane);
         bVector3 d = edge_dir(e);
         bVector3 c, tp, op;
@@ -1186,9 +1212,9 @@ void vcface_set_voronoi_planes(VCFace *f)
         pl->Plane.CompressedPlaneDistance = dot3(&c, &tp);
 
         e2 = vcvertex_get_next_edge_in_face(tail, e, f);
-        other = e2->pPlanes[0].Neighbor;
+        other = vc_neighbor(&vc_edge_planes(e2)[0]);
         if (other == &tail->Feature)
-            other = e2->pPlanes[1].Neighbor;
+            other = vc_neighbor(&vc_edge_planes(e2)[1]);
         op = vpos(other);
         if (plane_dist(&pl->Plane, &op) < 0.0f) {
             bVector3 n = zero_minus(&c);
@@ -1236,22 +1262,25 @@ void vcfeature_create_user_mesh_face(VCFeature *f, FloatVector *out,
 
     if (f->Type == VCFEATURE_EDGE) {
         const VCEdge *e = (const VCEdge *)f;
+        VCVoronoiPlane *ep = vc_edge_planes(e);
 
-        mesh_corner(&out[0], e->pPlanes[0].Neighbor, m);
-        mesh_corner(&out[1], e->pPlanes[1].Neighbor, m);
+        mesh_corner(&out[0], vc_neighbor(&ep[0]), m);
+        mesh_corner(&out[1], vc_neighbor(&ep[1]), m);
         count = 2;
     } else if (f->Type == VCFEATURE_VERTEX) {
         mesh_corner(&out[0], f, m);
         count = 1;
     } else if (f->Type == VCFEATURE_FACE) {
         const VCFace *face = (const VCFace *)f;
+        VCVoronoiPlane *fp = vc_face_planes(face);
         const VCFeature *verts[VC_MESH_FACE_CORNERS];
         int32_t nv = 0, i, j, np = face->Feature.NumPlanes;
 
         for (i = 0; i < np; i++) {
-            const VCEdge *e = (const VCEdge *)face->pPlanes[i].Neighbor;
-            const VCFeature *head = e->pPlanes[1].Neighbor;
-            const VCFeature *tail = e->pPlanes[0].Neighbor;
+            const VCEdge *e = (const VCEdge *)vc_neighbor(&fp[i]);
+            VCVoronoiPlane *ep = vc_edge_planes(e);
+            const VCFeature *head = vc_neighbor(&ep[1]);
+            const VCFeature *tail = vc_neighbor(&ep[0]);
 
             for (j = 0; j < nv && verts[j] != tail; j++)
                 ;
@@ -1286,11 +1315,11 @@ VCPolyhedron *vcpoly_init(VCPolyhedron *p)
     p->NumEdges = 0;
     p->NumFaces = 0;
     p->NumPlanes = 0;
-    p->pVertices = NULL;
-    p->pEdges = NULL;
-    p->pFaces = NULL;
-    p->pPlanes = NULL;
-    p->pCaffeineObj = NULL;
+    p->pVertices = 0;
+    p->pEdges = 0;
+    p->pFaces = 0;
+    p->pPlanes = 0;
+    p->pCaffeineObj = 0;
     return p;
 }
 
@@ -1309,14 +1338,14 @@ void vcpoly_init_alloc(VCPolyhedron *p, int32_t max_vertices,
     p->MaxEdges = (int16_t)max_edges;
     p->MaxFaces = (int16_t)max_faces;
     p->MaxPlanes = (int16_t)max_planes;
-    p->pVertices = (VCVertex *)bMalloc(
-        p->MaxVertices * (int)sizeof(VCVertex), "VCPolyhedron", 0, 16);
-    p->pEdges = (VCEdge *)bMalloc(
-        p->MaxEdges * (int)sizeof(VCEdge), "VCPolyhedron", 0, 16);
-    p->pFaces = (VCFace *)bMalloc(
-        p->MaxFaces * (int)sizeof(VCFace), "VCPolyhedron", 0, 16);
-    p->pPlanes = (VCVoronoiPlane *)bMalloc(
-        p->MaxPlanes * (int)sizeof(VCVoronoiPlane), "VCPolyhedron", 0, 16);
+    p->pVertices = p32_of(bMalloc(
+        p->MaxVertices * (int)sizeof(VCVertex), "VCPolyhedron", 0, 16));
+    p->pEdges = p32_of(bMalloc(
+        p->MaxEdges * (int)sizeof(VCEdge), "VCPolyhedron", 0, 16));
+    p->pFaces = p32_of(bMalloc(
+        p->MaxFaces * (int)sizeof(VCFace), "VCPolyhedron", 0, 16));
+    p->pPlanes = p32_of(bMalloc(
+        p->MaxPlanes * (int)sizeof(VCVoronoiPlane), "VCPolyhedron", 0, 16));
     p->DynamicallyAllocated = 1;
 }
 
@@ -1330,10 +1359,10 @@ void vcpoly_init_arrays(VCPolyhedron *p, VCVertex *vertices,
     p->MaxEdges = (int16_t)max_edges;
     p->MaxFaces = (int16_t)max_faces;
     p->MaxPlanes = (int16_t)max_planes;
-    p->pVertices = vertices;
-    p->pEdges = edges;
-    p->pFaces = faces;
-    p->pPlanes = planes;
+    p->pVertices = p32_of(vertices);
+    p->pEdges = p32_of(edges);
+    p->pFaces = p32_of(faces);
+    p->pPlanes = p32_of(planes);
     p->DynamicallyAllocated = 0;
     p->NumVertices = 0;
     p->NumEdges = 0;
@@ -1355,23 +1384,23 @@ void vcpoly_destroy(VCPolyhedron *p, int32_t flags)
 void vcpoly_close(VCPolyhedron *p)
 {
     if (p->DynamicallyAllocated) {
-        if (p->pVertices != NULL)
-            bFree(p->pVertices);
-        if (p->pEdges != NULL)
-            bFree(p->pEdges);
-        if (p->pFaces != NULL)
-            bFree(p->pFaces);
-        if (p->pPlanes != NULL)
-            bFree(p->pPlanes);
-        p->pVertices = NULL;
-        p->pEdges = NULL;
-        p->pFaces = NULL;
-        p->pPlanes = NULL;
+        if (p->pVertices != 0)
+            bFree(p32_ptr(p->pVertices));
+        if (p->pEdges != 0)
+            bFree(p32_ptr(p->pEdges));
+        if (p->pFaces != 0)
+            bFree(p32_ptr(p->pFaces));
+        if (p->pPlanes != 0)
+            bFree(p32_ptr(p->pPlanes));
+        p->pVertices = 0;
+        p->pEdges = 0;
+        p->pFaces = 0;
+        p->pPlanes = 0;
         p->DynamicallyAllocated = 0;
     }
-    if (p->pCaffeineObj != NULL) {
-        esp_delete_object(p->pCaffeineObj);
-        p->pCaffeineObj = NULL;
+    if (p->pCaffeineObj != 0) {
+        esp_delete_object(p32_ptr(p->pCaffeineObj));
+        p->pCaffeineObj = 0;
     }
 }
 
@@ -1407,13 +1436,13 @@ VCVoronoiPlane *vcpoly_new_voronoi_planes(VCPolyhedron *p, int32_t n)
 
     if (p->MaxPlanes < p->NumPlanes + n)
         return NULL;
-    r = &p->pPlanes[p->NumPlanes];
+    r = &vc_poly_planes(p)[p->NumPlanes];
     p->NumPlanes = (int16_t)(p->NumPlanes + n);
     for (i = 0; i < n; i++) {
         r[i].Plane.CompressedNormal[0] = 0.0f;
         r[i].Plane.CompressedNormal[1] = 0.0f;
         r[i].Plane.CompressedNormal[2] = 1.0f;
-        r[i].Neighbor = NULL;
+        r[i].Neighbor = 0;
         r[i].Plane.CompressedPlaneDistance = 0.0f;
     }
     return r;
@@ -1427,10 +1456,10 @@ VCVertex *vcpoly_new_vertex(VCPolyhedron *p, const bVector3 *pos,
 
     if (!(p->NumVertices < p->MaxVertices))
         return NULL;
-    v = &p->pVertices[p->NumVertices];
+    v = &vc_poly_vertices(p)[p->NumVertices];
     p->NumVertices = (int16_t)(p->NumVertices + 1);
     v->Feature.Type = VCFEATURE_VERTEX;
-    v->pPlanes = planes;
+    v->pPlanes = p32_of(planes);
     v->CompressedPosition[0] = pos->x;
     v->CompressedPosition[1] = pos->y;
     v->CompressedPosition[2] = pos->z;
@@ -1447,10 +1476,10 @@ VCEdge *vcpoly_new_edge(VCPolyhedron *p, const bVector3 *dir, int32_t n,
 
     if (!(p->NumEdges < p->MaxEdges))
         return NULL;
-    e = &p->pEdges[p->NumEdges];
+    e = &vc_poly_edges(p)[p->NumEdges];
     p->NumEdges = (int16_t)(p->NumEdges + 1);
     e->Feature.Type = VCFEATURE_EDGE;
-    e->pPlanes = planes;
+    e->pPlanes = p32_of(planes);
     e->CompressedDirection[0] =
         (int16_t)ee_trunc_w(dir->x * VC_DIRECTION_UNSCALE);
     e->CompressedDirection[1] =
@@ -1469,10 +1498,10 @@ VCFace *vcpoly_new_face(VCPolyhedron *p, const bVector3 *normal, float d,
 
     if (!(p->NumFaces < p->MaxFaces))
         return NULL;
-    f = &p->pFaces[p->NumFaces];
+    f = &vc_poly_faces(p)[p->NumFaces];
     p->NumFaces = (int16_t)(p->NumFaces + 1);
     f->Feature.Type = VCFEATURE_FACE;
-    f->pPlanes = planes;
+    f->pPlanes = p32_of(planes);
     f->Plane.CompressedNormal[0] = normal->x;
     f->Plane.CompressedNormal[1] = normal->y;
     f->Plane.CompressedNormal[2] = normal->z;
@@ -1488,31 +1517,34 @@ void vcpoly_plot_to_caffeine(VCPolyhedron *p, bMatrix4 *m)
     FloatVector buf[VC_MESH_FACE_CORNERS];   // see vcwitness_plot_to_caffeine
     int32_t i;
 
-    if (p->pCaffeineObj == NULL) {
-        p->pCaffeineObj = esp_create_object("VCPolyhedrons", "VCPolyhedron");
-        esp_create_user_mesh(p->pCaffeineObj, p->NumFaces);
-        if (p->pCaffeineObj == NULL)
+    if (p->pCaffeineObj == 0) {
+        p->pCaffeineObj = p32_of(esp_create_object("VCPolyhedrons", "VCPolyhedron"));
+        esp_create_user_mesh(p32_ptr(p->pCaffeineObj), p->NumFaces);
+        if (p->pCaffeineObj == 0)
             return;
     }
     for (i = 0; i < p->NumFaces; i++) {
-        vcfeature_create_user_mesh_face(&p->pFaces[i].Feature, buf, m);
-        esp_set_user_mesh_face(p->pCaffeineObj, i, buf);
+        vcfeature_create_user_mesh_face(&vc_poly_faces(p)[i].Feature, buf, m);
+        esp_set_user_mesh_face(p32_ptr(p->pCaffeineObj), i, buf);
     }
-    esp_set_object_position(p->pCaffeineObj, (bVector3 *)&m->v3);
+    esp_set_object_position(p32_ptr(p->pCaffeineObj), (bVector3 *)&m->v3);
 }
 
 // 0x001c9830. Vertices, then faces, then edges: an edge's face planes are
 // built from its faces' edge planes, so faces must come first.
 void vcpoly_set_voronoi_planes(VCPolyhedron *p)
 {
+    VCVertex *verts = vc_poly_vertices(p);
+    VCFace   *faces = vc_poly_faces(p);
+    VCEdge   *edges = vc_poly_edges(p);
     int32_t i;
 
     for (i = 0; i < p->NumVertices; i++)
-        vcvertex_set_voronoi_planes(&p->pVertices[i]);
+        vcvertex_set_voronoi_planes(&verts[i]);
     for (i = 0; i < p->NumFaces; i++)
-        vcface_set_voronoi_planes(&p->pFaces[i]);
+        vcface_set_voronoi_planes(&faces[i]);
     for (i = 0; i < p->NumEdges; i++)
-        vcedge_set_voronoi_planes(&p->pEdges[i]);
+        vcedge_set_voronoi_planes(&edges[i]);
 }
 
 // 0x001c98f0. (index << 4) | type. The image divides the byte offset by
@@ -1524,12 +1556,12 @@ uint32_t vcpoly_get_feature_code(VCPolyhedron *p, VCFeature *f)
         return VC_NO_FEATURE;
     switch (f->Type) {
     case VCFEATURE_VERTEX:
-        return ((uint32_t)((VCVertex *)f - p->pVertices) << 4)
+        return ((uint32_t)((VCVertex *)f - vc_poly_vertices(p)) << 4)
             | VCFEATURE_VERTEX;
     case VCFEATURE_EDGE:
-        return ((uint32_t)((VCEdge *)f - p->pEdges) << 4) | VCFEATURE_EDGE;
+        return ((uint32_t)((VCEdge *)f - vc_poly_edges(p)) << 4) | VCFEATURE_EDGE;
     case VCFEATURE_FACE:
-        return ((uint32_t)((VCFace *)f - p->pFaces) << 4) | VCFEATURE_FACE;
+        return ((uint32_t)((VCFace *)f - vc_poly_faces(p)) << 4) | VCFEATURE_FACE;
     default:
         return VC_NO_FEATURE;
     }
@@ -1545,69 +1577,75 @@ VCFeature *vcpoly_get_feature(VCPolyhedron *p, uint32_t code)
     idx = code >> 4;
     switch (code & 0xfu) {
     case VCFEATURE_VERTEX:
-        return &p->pVertices[idx].Feature;
+        return &vc_poly_vertices(p)[idx].Feature;
     case VCFEATURE_EDGE:
-        return &p->pEdges[idx].Feature;
+        return &vc_poly_edges(p)[idx].Feature;
     case VCFEATURE_FACE:
-        return &p->pFaces[idx].Feature;
+        return &vc_poly_faces(p)[idx].Feature;
     default:
         return NULL;
     }
 }
 
 // A plane pointer as the index it is stored as, and back. The index fills
-// the pointer's field; on the handheld that is the image's word exactly.
-static VCVoronoiPlane *plane_index(const VCPolyhedron *p,
-                                   const VCVoronoiPlane *pl)
+// the 32-bit pointer field; that is the image's word exactly.
+static uint32_t plane_index(const VCPolyhedron *p, uint32_t pl32)
 {
-    intptr_t d = (intptr_t)((uintptr_t)pl - (uintptr_t)p->pPlanes);
+    intptr_t d = (intptr_t)((uintptr_t)p32_ptr(pl32)
+                            - (uintptr_t)vc_poly_planes(p));
 
-    return (VCVoronoiPlane *)(uintptr_t)(uint32_t)(int32_t)
-        (d / (intptr_t)sizeof(VCVoronoiPlane));
+    return (uint32_t)(int32_t)(d / (intptr_t)sizeof(VCVoronoiPlane));
 }
 
-static VCVoronoiPlane *plane_pointer(const VCPolyhedron *p,
-                                     const VCVoronoiPlane *idx)
+static uint32_t plane_pointer(const VCPolyhedron *p, uint32_t idx)
 {
-    return &p->pPlanes[(int32_t)(uint32_t)(uintptr_t)idx];
+    return p32_of(&vc_poly_planes(p)[(int32_t)idx]);
 }
 
 // 0x001c9a28. The vertex, edge and face counts are read once, before any
 // loop; the plane loop reads NumPlanes each time round.
 void vcpoly_convert_to_indicies(VCPolyhedron *p)
 {
+    VCVertex *verts = vc_poly_vertices(p);
+    VCEdge   *edges = vc_poly_edges(p);
+    VCFace   *faces = vc_poly_faces(p);
+    VCVoronoiPlane *planes = vc_poly_planes(p);
     int32_t nv = p->NumVertices, ne = p->NumEdges, nf = p->NumFaces;
     int32_t i;
 
     for (i = 0; i < nv; i++)
-        p->pVertices[i].pPlanes = plane_index(p, p->pVertices[i].pPlanes);
+        verts[i].pPlanes = plane_index(p, verts[i].pPlanes);
     for (i = 0; i < ne; i++)
-        p->pEdges[i].pPlanes = plane_index(p, p->pEdges[i].pPlanes);
+        edges[i].pPlanes = plane_index(p, edges[i].pPlanes);
     for (i = 0; i < nf; i++)
-        p->pFaces[i].pPlanes = plane_index(p, p->pFaces[i].pPlanes);
+        faces[i].pPlanes = plane_index(p, faces[i].pPlanes);
     for (i = 0; i < p->NumPlanes; i++) {
-        uint32_t code = vcpoly_get_feature_code(p, p->pPlanes[i].Neighbor);
+        uint32_t code = vcpoly_get_feature_code(p, vc_neighbor(&planes[i]));
 
-        p->pPlanes[i].Neighbor = (VCFeature *)(uintptr_t)code;
+        planes[i].Neighbor = code;
     }
 }
 
 // 0x001c9bb0. The same four loops the other way.
 void vcpoly_convert_to_pointers(VCPolyhedron *p)
 {
+    VCVertex *verts = vc_poly_vertices(p);
+    VCEdge   *edges = vc_poly_edges(p);
+    VCFace   *faces = vc_poly_faces(p);
+    VCVoronoiPlane *planes = vc_poly_planes(p);
     int32_t nv = p->NumVertices, ne = p->NumEdges, nf = p->NumFaces;
     int32_t i;
 
     for (i = 0; i < nv; i++)
-        p->pVertices[i].pPlanes = plane_pointer(p, p->pVertices[i].pPlanes);
+        verts[i].pPlanes = plane_pointer(p, verts[i].pPlanes);
     for (i = 0; i < ne; i++)
-        p->pEdges[i].pPlanes = plane_pointer(p, p->pEdges[i].pPlanes);
+        edges[i].pPlanes = plane_pointer(p, edges[i].pPlanes);
     for (i = 0; i < nf; i++)
-        p->pFaces[i].pPlanes = plane_pointer(p, p->pFaces[i].pPlanes);
+        faces[i].pPlanes = plane_pointer(p, faces[i].pPlanes);
     for (i = 0; i < p->NumPlanes; i++) {
-        uint32_t code = (uint32_t)(uintptr_t)p->pPlanes[i].Neighbor;
+        uint32_t code = planes[i].Neighbor;
 
-        p->pPlanes[i].Neighbor = vcpoly_get_feature(p, code);
+        planes[i].Neighbor = p32_of(vcpoly_get_feature(p, code));
     }
 }
 
@@ -1624,52 +1662,59 @@ void vcpoly_print_feature(VCPolyhedron *p, VCFeature *f)
 // and the one store.
 void vcpoly_print(VCPolyhedron *p)
 {
+    VCVertex *verts = vc_poly_vertices(p);
+    VCEdge   *edges = vc_poly_edges(p);
+    VCFace   *faces = vc_poly_faces(p);
     int32_t i;
 
     pPrintingPolygon = p;
     for (i = 0; i < p->NumVertices; i++) {
-        vcpoly_print_feature(p, &p->pVertices[i].Feature);
-        vcvertex_print(&p->pVertices[i]);
+        vcpoly_print_feature(p, &verts[i].Feature);
+        vcvertex_print(&verts[i]);
     }
     for (i = 0; i < p->NumEdges; i++) {
-        vcpoly_print_feature(p, &p->pEdges[i].Feature);
-        vcedge_print(&p->pEdges[i]);
+        vcpoly_print_feature(p, &edges[i].Feature);
+        vcedge_print(&edges[i]);
     }
     for (i = 0; i < p->NumFaces; i++) {
-        vcpoly_print_feature(p, &p->pFaces[i].Feature);
-        vcface_print(&p->pFaces[i]);
+        vcpoly_print_feature(p, &faces[i].Feature);
+        vcface_print(&faces[i]);
     }
 }
 
 // 0x001c9e38.
 void vcvoronoiplane_print(VCVoronoiPlane *p)
 {
-    vcpoly_print_feature(pPrintingPolygon, p->Neighbor);
+    vcpoly_print_feature(pPrintingPolygon, vc_neighbor(p));
 }
 
 // 0x001c9e70.
 void vcvertex_print(VCVertex *v)
 {
+    VCVoronoiPlane *vp = vc_vertex_planes(v);
     int32_t i;
 
     for (i = 0; i < v->Feature.NumPlanes; i++)
-        vcvoronoiplane_print(&v->pPlanes[i]);
+        vcvoronoiplane_print(&vp[i]);
 }
 
 // 0x001c9ee8. An edge's four planes, whatever its NumPlanes says.
 void vcedge_print(VCEdge *e)
 {
-    vcvoronoiplane_print(&e->pPlanes[0]);
-    vcvoronoiplane_print(&e->pPlanes[1]);
-    vcvoronoiplane_print(&e->pPlanes[2]);
-    vcvoronoiplane_print(&e->pPlanes[3]);
+    VCVoronoiPlane *ep = vc_edge_planes(e);
+
+    vcvoronoiplane_print(&ep[0]);
+    vcvoronoiplane_print(&ep[1]);
+    vcvoronoiplane_print(&ep[2]);
+    vcvoronoiplane_print(&ep[3]);
 }
 
 // 0x001c9f88.
 void vcface_print(VCFace *f)
 {
+    VCVoronoiPlane *fp = vc_face_planes(f);
     int32_t i;
 
     for (i = 0; i < f->Feature.NumPlanes; i++)
-        vcvoronoiplane_print(&f->pPlanes[i]);
+        vcvoronoiplane_print(&fp[i]);
 }

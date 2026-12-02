@@ -16,9 +16,10 @@
 
 void *eFindSolid(uint32_t name_hash)
 {
-    bNode *n;
+    bNode32 *n;
 
-    for (n = SolidList.next; n != &SolidList; n = n->next) {
+    bnode32_ensure(&SolidList);
+    for (n = bnode32_next(&SolidList); n != &SolidList; n = bnode32_next(n)) {
         if (((eSolid *)(void *)n)->NameHash == name_hash)
             return n;
     }
@@ -40,9 +41,9 @@ void emodel_reconnect_solid(eModel *m)
     m->RigidAnimationStartTime = 0;
     if (solid == NULL)
         return;
-    if (solid->pRigidAnimation == NULL)
+    if (solid->pRigidAnimation == 0)
         return;
-    if ((int8_t)solid->pRigidAnimation[2] != 0)
+    if ((int8_t)((const uint8_t *)p32_ptr(solid->pRigidAnimation))[2] != 0)
         return;
     m->RigidAnimationStartTime = (int16_t)0xc000;
     // Retail's: a solid so flagged starts at one of 256 times, drawn from
@@ -73,7 +74,7 @@ void emodel_reconnect_texture_table(eModel *m)
         if (s == NULL)
             continue;
         for (k = 0; k < s->NumTextureTableEntries; k++) {
-            if (((eTextureTable *)s->pTextureTable)[k].NameHash
+            if (((eTextureTable *)p32_ptr(s->pTextureTable))[k].NameHash
                 == r->OldNameHash) {
                 *slot = (int8_t)k;
                 break;
@@ -92,13 +93,13 @@ void emodel_apply_replacement_texture_table(eModel *m)
 
     if (s == NULL)
         return;
-    table = (eTextureTable *)s->pTextureTable;
+    table = (eTextureTable *)p32_ptr(s->pTextureTable);
     r = (eReplacementTextureTable *)m->pReplacementTextureTable;
     for (i = 0; i < (int8_t)m->NumReplacementTextures; i++) {
         int k = r[i].ReplaceIndex[(int8_t)m->ReplacementTextureInstanceIndex];
 
         if (k >= 0)
-            table[k].pTextureInfo = r[i].pTextureInfo;
+            table[k].pTextureInfo = p32_of(r[i].pTextureInfo);
     }
 }
 
@@ -127,11 +128,11 @@ int32_t emodel_rename_texture(eModel *m, uint32_t old_hash,
 
     if (s == NULL)
         return 0;
-    table = (eTextureTable *)s->pTextureTable;
+    table = (eTextureTable *)p32_ptr(s->pTextureTable);
     for (k = 0; k < s->NumTextureTableEntries; k++) {
         if (table[k].NameHash == old_hash) {
             table[k].NameHash = new_hash;
-            table[k].pTextureInfo = get_texture_info(new_hash, 1, 0);
+            table[k].pTextureInfo = p32_of(get_texture_info(new_hash, 1, 0));
             return 1;
         }
     }
@@ -141,12 +142,12 @@ int32_t emodel_rename_texture(eModel *m, uint32_t old_hash,
 void esolid_replace_light_material(eSolid *s, uint32_t old_hash,
                                    void *material)
 {
-    eLightMaterialEntry *e = (eLightMaterialEntry *)s->LightMaterialTable;
+    eLightMaterialEntry *e = (eLightMaterialEntry *)p32_ptr(s->LightMaterialTable);
     int n;
 
     for (n = s->NumLightMaterials; n > 0; n--, e++) {
         if (e->NameHash == old_hash)
-            e->LightMaterial = material;
+            e->LightMaterial = p32_of(material);
     }
 }
 

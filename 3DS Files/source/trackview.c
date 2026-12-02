@@ -35,6 +35,7 @@
 #include "fecar.h"
 #include "frameprof.h"
 #include "gamedata.h"
+#include "p32.h"
 #include "capture.h"
 #include "coresample.h"
 #include "hangwatch.h"
@@ -319,8 +320,8 @@ static GeoPass texture_pass(const TextureInfo* info)
 // record's placements are offsets into its pack's blob, and not used.
 static bool texture_source(const TextureInfo* info, TexPack* tp, TexInfo* e)
 {
-    const uint8_t* image   = info->ImageData;
-    const uint8_t* palette = info->PaletteData;
+    const uint8_t* image   = (const uint8_t*)p32_ptr(info->ImageData);
+    const uint8_t* palette = (const uint8_t*)p32_ptr(info->PaletteData);
     const uint8_t* lo;
     const uint8_t* hi;
 
@@ -452,7 +453,7 @@ static bool upload_now(TrackView* v, const TrackTex* t, C3D_Tex* out,
 // not upload for another reason is not tried again until it is forgotten.
 static bool retry_texture(const TrackView* v, const TrackTex* t)
 {
-    return !t->valid && t->info->ImageData != NULL
+    return !t->valid && t->info->ImageData != 0
            && (t->ownImage == NULL || t->evicted
                || (t->retryAt != 0 && v->cacheClock >= t->retryAt));
 }
@@ -606,7 +607,7 @@ static TrackTex* load_texture(TrackView* v, const TextureInfo* info)
         v->missingTextures++;
         return t;
     }
-    t->ownImage = info->ImageData;
+    t->ownImage = (const uint8_t*)p32_ptr(info->ImageData);
 
     // The largest level whose chain leaves the reserve behind, in the
     // format it is stored in. A track's textures at level 0 are 34-42 MB
@@ -636,8 +637,8 @@ static TrackTex* load_texture(TrackView* v, const TextureInfo* info)
     }
     touch(v, t);
     t->tex        = t->own;
-    t->ownImage   = t->image   = info->ImageData;
-    t->ownPalette = t->palette = info->PaletteData;
+    t->ownImage   = t->image   = (const uint8_t*)p32_ptr(info->ImageData);
+    t->ownPalette = t->palette = (const uint8_t*)p32_ptr(info->PaletteData);
     t->valid      = true;
     if (level > 0) {
         v->reducedTextures++;
@@ -790,8 +791,8 @@ static void follow_flipbooks(TrackView* v)
         if (!t->valid) {
             continue;
         }
-        image   = t->info->ImageData;
-        palette = t->info->PaletteData;
+        image   = (const uint8_t*)p32_ptr(t->info->ImageData);
+        palette = (const uint8_t*)p32_ptr(t->info->PaletteData);
         if (image == t->image && palette == t->palette) {
             continue;
         }
@@ -901,9 +902,9 @@ static bool other_is(const GeoSolid* g, const eSolid* s)
 {
     return g->nameHash == s->NameHash
         && g->numStrips == s->NumStrips
-        && g->stripEntries == (const uint8_t*)s->StripEntryTable
-        && g->packet == (const uint8_t*)s->StripEntryDataStart
-        && g->textureTable == (const uint8_t*)s->pTextureTable;
+        && g->stripEntries == (const uint8_t*)p32_ptr(s->StripEntryTable)
+        && g->packet == (const uint8_t*)p32_ptr(s->StripEntryDataStart)
+        && g->textureTable == (const uint8_t*)p32_ptr(s->pTextureTable);
 }
 
 static void forget_solid(TrackSolid* r)
@@ -920,9 +921,11 @@ static bool open_other(TrackView* v, int i, const eSolid* s)
     int rc;
 
     forget_solid(&v->info[i]);
-    rc = geo_open_in_place(s, s->StripEntryTable, s->StripEntryDataStart,
-                           s->SizeofStripEntryData, s->pTextureTable,
-                           s->NumTextureTableEntries, s->LightMaterialTable,
+    rc = geo_open_in_place(s, p32_ptr(s->StripEntryTable),
+                           p32_ptr(s->StripEntryDataStart),
+                           s->SizeofStripEntryData, p32_ptr(s->pTextureTable),
+                           s->NumTextureTableEntries,
+                           p32_ptr(s->LightMaterialTable),
                            &v->solid[i]);
     if (rc != GEO_OK) {
         v->info[i].failed = true;
@@ -1768,7 +1771,7 @@ static void draw_model(eModel* m, bMatrix4* matrix, void* light,
     prof[FRAMEPROF_M_MODELS]++;
     prof[FRAMEPROF_M_RIGID] += matrix != given;
     prof[FRAMEPROF_M_VERTEX] +=
-        ((const eSolid*)m->Solid)->pVertexAnimator != NULL;
+        ((const eSolid*)m->Solid)->pVertexAnimator != 0;
     prof[FRAMEPROF_M_NOW] += (uint32_t)__builtin_popcountll(now);
     prof[FRAMEPROF_M_LIT] += (uint32_t)__builtin_popcountll(lit);
     prof[FRAMEPROF_M_HELD] += (uint32_t)held;
@@ -1843,32 +1846,37 @@ static void prepare_flipbooks(TrackView* v)
         const TextureAnimPack* p = (const TextureAnimPack*)(void*)n;
 
         for (i = 0; i < p->NumTextureAnims; i++) {
-            const TextureAnim* a = &p->TextureAnimTable[i];
+            const TextureAnim*      a       = &p->TextureAnimTable[i];
+            const TextureAnimEntry* entries =
+                (const TextureAnimEntry*)p32_ptr(a->TextureAnimTable);
 
-            if (!a->Valid) {
+            if (!a->Valid || !entries) {
                 continue;
             }
             for (k = 0; k < a->NumFrames; k++) {
-                TrackTex* t =
-                    find_texture(v, a->TextureAnimTable[k].pTextureInfo);
+                TrackTex* t = find_texture(
+                    v, (const TextureInfo*)p32_ptr(entries[k].pTextureInfo));
 
                 if (!t || !t->valid) {
                     continue;
                 }
                 for (j = 0; j < a->NumFrames; j++) {
-                    const TextureAnimEntry* e = &a->TextureAnimTable[j];
+                    const TextureAnimEntry* e     = &entries[j];
+                    const uint8_t*          eImg  =
+                        (const uint8_t*)p32_ptr(e->OriginalImageData);
+                    const uint8_t*          ePal  =
+                        (const uint8_t*)p32_ptr(e->OriginalPaletteData);
                     TextureInfo             src;
                     TrackTex                tt;
                     TrackFrame*             fr;
 
-                    if (e->OriginalImageData == t->ownImage
-                        && e->OriginalPaletteData == t->ownPalette) {
+                    if (eImg == t->ownImage && ePal == t->ownPalette) {
                         continue;
                     }
                     for (f = 0; f < v->numFrames; f++) {
                         if (v->frame[f].owner == t
-                            && v->frame[f].image == e->OriginalImageData
-                            && v->frame[f].palette == e->OriginalPaletteData) {
+                            && v->frame[f].image == eImg
+                            && v->frame[f].palette == ePal) {
                             break;
                         }
                     }
@@ -1891,8 +1899,8 @@ static void prepare_flipbooks(TrackView* v)
                     }
                     fr          = &v->frame[v->numFrames++];
                     fr->owner   = t;
-                    fr->image   = e->OriginalImageData;
-                    fr->palette = e->OriginalPaletteData;
+                    fr->image   = eImg;
+                    fr->palette = ePal;
                     v->frameUploads++;
                 }
             }
@@ -1913,10 +1921,13 @@ static bool in_flipbook(const TextureInfo* info)
         const TextureAnimPack* p = (const TextureAnimPack*)(const void*)n;
 
         for (i = 0; i < p->NumTextureAnims; i++) {
-            const TextureAnim* a = &p->TextureAnimTable[i];
+            const TextureAnim*      a       = &p->TextureAnimTable[i];
+            const TextureAnimEntry* entries =
+                (const TextureAnimEntry*)p32_ptr(a->TextureAnimTable);
 
-            for (k = 0; k < a->NumFrames; k++) {
-                if (a->TextureAnimTable[k].pTextureInfo == info) {
+            for (k = 0; entries && k < a->NumFrames; k++) {
+                if ((const TextureInfo*)p32_ptr(entries[k].pTextureInfo)
+                    == info) {
                     return true;
                 }
             }
@@ -1951,8 +1962,8 @@ void trackview_prepare(TrackView* v)
     v->vramOk = true;
     for (n = ModelList.next; n != &ModelList; n = n->next) {
         eModel*                m  = (eModel*)(void*)n;
-        const eVertexAnimator* va = m->Solid ? (const eVertexAnimator*)
-            ((const eSolid*)m->Solid)->pVertexAnimator : NULL;
+        const eVertexAnimator* va = m->Solid ? (const eVertexAnimator*)p32_ptr(
+            ((const eSolid*)m->Solid)->pVertexAnimator) : NULL;
 
         (void)model_solid(v, m);
         v->preparedModels++;
@@ -1985,7 +1996,7 @@ void trackview_prepare(TrackView* v)
             TexPack            tp;
             TexInfo            e;
 
-            if (info->ImageData == NULL || find_texture(v, info)
+            if (info->ImageData == 0 || find_texture(v, info)
                 || in_flipbook(info) || !texture_source(info, &tp, &e)) {
                 continue;
             }
@@ -2460,10 +2471,12 @@ static bool open_solids(TrackView* v)
 // GetTextureInfo defaulted, and every model's solid baked.
 static void bake_models(TrackView* v)
 {
-    bNode* n;
-    int    i;
+    bNode*   n;
+    bNode32* sn;
+    int      i;
 
-    for (n = SolidList.next; n != &SolidList; n = n->next) {
+    for (sn = bnode32_next(&SolidList); sn != &SolidList;
+         sn = bnode32_next(sn)) {
         v->linkedSolids++;
     }
     count_defaulted(v);

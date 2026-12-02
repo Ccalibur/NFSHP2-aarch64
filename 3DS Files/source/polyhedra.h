@@ -97,12 +97,11 @@ typedef char polyhedra_layout_check[
      && PH_NEXT(WaferPolyhedron, VertexArray, EdgeArray)
      && PH_NEXT(WaferPolyhedron, EdgeArray, FaceArray)
      && PH_NEXT(WaferPolyhedron, FaceArray, PlaneArray)
-     && VC_AT(PipelinePolyhedron, NameHash, 48, 8)
-     && VC_AT(PipelinePolyhedron, Name, 52, 8)
-     && VC_AT(PipelinePolyhedron, CenterOfGravityFixed, 84, 8)
-     && VC_AT(PipelinePolyhedron, dummy, 88, 8)
-     && VC_SIZE(PipelinePolyhedron, 96, 8)
-#if UINTPTR_MAX == 0xffffffffu
+     && offsetof(PipelinePolyhedron, NameHash) == 48
+     && offsetof(PipelinePolyhedron, Name) == 52
+     && offsetof(PipelinePolyhedron, CenterOfGravityFixed) == 84
+     && offsetof(PipelinePolyhedron, dummy) == 88
+     && sizeof(PipelinePolyhedron) == 96
      && sizeof(RectPolyhedron) == 2800
      && offsetof(RectPolyhedron, EdgeArray) == 208
      && offsetof(RectPolyhedron, FaceArray) == 352
@@ -111,7 +110,6 @@ typedef char polyhedra_layout_check[
      && offsetof(WaferPolyhedron, EdgeArray) == 128
      && offsetof(WaferPolyhedron, FaceArray) == 176
      && offsetof(WaferPolyhedron, PlaneArray) == 224
-#endif
      ) ? 1 : -1];
 #undef PH_NEXT
 #endif

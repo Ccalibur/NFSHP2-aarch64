@@ -258,7 +258,7 @@ void init_smokeables(void)
 
         if (h == NULL)
             continue;
-        inst = &h->pSceneryInstance[sp->SceneryInstanceNumber];
+        inst = &scenery_instance_table(h)[sp->SceneryInstanceNumber];
         instance_rotation(&m, inst);
         eOrthonormalizeMatrix(&m, &m);
         inst->Rotation[0] = (int16_t)ee_trunc_w(m.v0.x * 16384.0f);
@@ -381,10 +381,12 @@ void delete_far_away_smokeable_collision_bodies(void)
 
 void spawn_smokeables(void)
 {
-    bNode  *n;
-    int32_t i;
+    bNode32 *n;
+    int32_t  i;
 
-    for (n = SmokeableInfoList.next; n != &SmokeableInfoList; n = n->next) {
+    bnode32_ensure(&SmokeableInfoList);
+    for (n = bnode32_next(&SmokeableInfoList); n != &SmokeableInfoList;
+         n = bnode32_next(n)) {
         SmokeableInfo *si = (SmokeableInfo *)(void *)n;
 
         afx_get_emitters(&si->AnchorEmitterList,
@@ -406,7 +408,7 @@ void spawn_smokeables(void)
 
         if (h == NULL)
             continue;
-        inst = &h->pSceneryInstance[sp->SceneryInstanceNumber];
+        inst = &scenery_instance_table(h)[sp->SceneryInstanceNumber];
         if (TheRaceParameters.NumPlayerCars == 2
             && (inst->ExcludeFlags & 1) != 0)
             continue;
@@ -419,7 +421,7 @@ void spawn_smokeables(void)
 
 void clear_smokeables(void)
 {
-    bNode *n;
+    bNode32 *n;
 
     delete_smokeable_collision_bodies();
     if (VirginSmokeableSlotPool != NULL) {
@@ -430,7 +432,9 @@ void clear_smokeables(void)
         bDeleteSlotPool(SmokeableSlotPool);
         SmokeableSlotPool = NULL;
     }
-    for (n = SmokeableInfoList.next; n != &SmokeableInfoList; n = n->next) {
+    bnode32_ensure(&SmokeableInfoList);
+    for (n = bnode32_next(&SmokeableInfoList); n != &SmokeableInfoList;
+         n = bnode32_next(n)) {
         SmokeableInfo *si = (SmokeableInfo *)(void *)n;
 
         afx_delete_emitters(&si->AnchorEmitterList);
@@ -471,10 +475,10 @@ VirginSmokeable *virginsmokeable_init(VirginSmokeable *v,
     v->pSmokeableSpawner = spawner;
     h = ScenerySectionHeaderTable[spawner->ScenerySectionNumber];
     v->pSmokeableInfo = find_smokeable_info(spawner->SmokeableInfoHash);
-    inst = &h->pSceneryInstance[spawner->SceneryInstanceNumber];
+    inst = &scenery_instance_table(h)[spawner->SceneryInstanceNumber];
     v->pSceneryInstance = inst;
     inst->ExcludeFlags &= 0xffef;
-    v->pSceneryInfo = &h->pSceneryInfo[inst->SceneryInfoNumber];
+    v->pSceneryInfo = &scenery_info_table(h)[inst->SceneryInfoNumber];
     b_snprintf(name, sizeof name, "VirginSmokeable%s",
                v->pSmokeableInfo->Name);
     collisionbody_set_debug_name(&v->Static.Body, name);
@@ -563,13 +567,12 @@ int32_t virginsmokeable_get_terrain_type(CollisionBody *b)
 // again for each.
 static void copy_emitters(Smokeable *s, bNode *list, int dynamic)
 {
-    bNode *e;
+    bNode32 *src = dynamic ? &s->SI->DynamicEmitterList
+                           : &s->SI->AnchorEmitterList;
+    bNode32 *e;
 
-    for (e = dynamic ? s->SI->DynamicEmitterList.next
-                     : s->SI->AnchorEmitterList.next;
-         e != (dynamic ? &s->SI->DynamicEmitterList
-                       : &s->SI->AnchorEmitterList);
-         e = e->next) {
+    bnode32_ensure(src);
+    for (e = bnode32_next(src); e != src; e = bnode32_next(e)) {
         AcidEmitter *c = afx_copy_emitter((const AcidEmitter *)(void *)e);
         bPNode      *node;
         bNode       *head;
@@ -1066,7 +1069,8 @@ int32_t smokeable_break(Smokeable *s, DynamicCollisionBody **pieces)
         name[6] = (char)('1' + i);
         h = bchunk_hash_from(name,
                              worldobject_get_name_hash(&s->TheWorldObject));
-        c = smokeable_create(ST_BASIC_SMOKEABLE, id, s->SI->pChildren[i], h);
+        c = smokeable_create(ST_BASIC_SMOKEABLE, id,
+                             (SmokeableInfo *)p32_ptr(s->SI->pChildren[i]), h);
         smokeable_set_initial_position(c, &s->TheWorldObject.Matrix, NULL);
         smokeable_awaken(c);
         pieces[i] = &c->Dynamic;

@@ -26,10 +26,8 @@
 // On the 3DS the records are the chunk's own bytes, as on the console. A
 // 64-bit host's CarTypeInfo is wider (pCarSpecs is a pointer), and its
 // harness lays its chunk out to match.
-#if UINTPTR_MAX == 0xffffffffu
 typedef char carinfo_record_check[sizeof(CarTypeInfo) == 1376 ? 1 : -1];
 typedef char carinfo_skin_check[sizeof(SkinInfo) == 64 ? 1 : -1];
-#endif
 
 AccelerationTable TheCarTypeAccelerationTable[CARINFO_NUM_TYPES];
 
@@ -257,5 +255,5 @@ void init_car_info(void)
     // answer: nothing to port.
     for (i = 0; i < CARINFO_NUM_TYPES; i++)
         ((CarTypeInfo *)&CarTypeInfoArray[i])->pCarSpecs =
-            find_car_language_info(i);
+            p32_of(find_car_language_info(i));
 }

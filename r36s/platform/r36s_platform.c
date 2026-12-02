@@ -328,11 +328,9 @@ int __wrap_rename(const char* a, const char* b)
     return __real_rename(r36s_path(a, ba, sizeof ba), r36s_path(b, bb, sizeof bb));
 }
 
-#if !defined(__aarch64__)
-// The armhf build is compiled with 64-bit file offsets (the Makefile's
-// _FILE_OFFSET_BITS=64: a 32-bit stat or readdir fails with EOVERFLOW on a
-// file system with 64-bit inode numbers), so glibc's headers send the
-// game's calls to these names.
+// Compiled with 64-bit file offsets (the Makefile's _FILE_OFFSET_BITS=64),
+// glibc's headers send the game's calls to these names on both armhf and
+// aarch64.
 FILE* __real_fopen64(const char* path, const char* mode);
 FILE* __real_freopen64(const char* path, const char* mode, FILE* f);
 int   __real_open64(const char* path, int flags, ...);
@@ -368,4 +366,3 @@ int __wrap___xstat64(int ver, const char* path, struct stat* st)
     char buf[1024];
     return __real___xstat64(ver, r36s_path(path, buf, sizeof buf), st);
 }
-#endif

@@ -34,7 +34,7 @@ ARCHFLAGS := -march=armv7ve -mtune=cortex-a35 -mfpu=neon-vfpv4 -mfloat-abi=hard 
 endif
 else ifeq ($(ARCH),aarch64)
 CC       := aarch64-linux-gnu-gcc
-ARCHFLAGS := -mcpu=cortex-a35 -mtune=cortex-a35
+ARCHFLAGS := -mcpu=cortex-a53 -mtune=cortex-a53
 else
 $(error ARCH is armhf or aarch64)
 endif
@@ -71,11 +71,10 @@ comma    := ,
 # on a stack from the heap with a guard page, as every game thread does
 # (the same file). On aarch64 the malloc family is wrapped too, so that
 # what the game allocates is below 4 GB (platform/lowheap.c).
-WRAPS    := fopen freopen mkdir open opendir __xstat stat remove rename unlink main
-ifeq ($(ARCH),armhf)
-# With 64-bit file offsets (CFLAGS) glibc's headers rename these.
-WRAPS    += fopen64 freopen64 open64 __xstat64
-endif
+# With 64-bit file offsets (CFLAGS) glibc's headers rename these on both
+# armhf and aarch64.
+WRAPS    := fopen freopen mkdir open opendir __xstat stat remove rename unlink main \
+            fopen64 freopen64 open64 __xstat64
 ifeq ($(ARCH),aarch64)
 WRAPS    += malloc free calloc realloc memalign posix_memalign aligned_alloc             malloc_usable_size
 endif

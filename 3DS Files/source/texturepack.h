@@ -56,7 +56,7 @@ struct LoadedTextureData;
 // TextureInfo, 164 bytes: one texture. docs/formats/texture-pack.md has
 // every field. The loader fills the six from pTexturePack on.
 typedef struct TextureInfo {
-    bNode     Node;                         //   0
+    bNode32   Node;                         //   0
     char      DebugName[24];                //   8
     uint32_t  NameHash;                     //  32
     uint16_t  Width;                        //  36
@@ -98,12 +98,12 @@ typedef struct TextureInfo {
     float     ScrollSpeedS;                 // 124
     float     ScrollSpeedT;                 // 128
     float     ScrollTimeStep;               // 132
-    struct TexturePack *pTexturePack;       // 136
-    struct TextureInfo *pImageParent;       // 140
-    uint8_t  *ImageData;                    // 144
-    uint8_t  *PaletteData;                  // 148
-    void     *pActiveTexture;               // 152
-    void     *pStackedActiveTexture;        // 156
+    uint32_t  pTexturePack;                 // 136  struct TexturePack *
+    uint32_t  pImageParent;                 // 140  struct TextureInfo *
+    uint32_t  ImageData;                    // 144  uint8_t *
+    uint32_t  PaletteData;                  // 148  uint8_t *
+    uint32_t  pActiveTexture;               // 152  void *
+    uint32_t  pStackedActiveTexture;        // 156  void *
     uint16_t  PaletteVramAddress;           // 160
     uint16_t  ImageVramAddress;             // 162
 } TextureInfo;                              // 164
@@ -152,16 +152,16 @@ typedef struct TexturePack {
 typedef struct TexturePackHeader {
     char         Name[16];                  //   0
     char         Filename[64];              //  16
-    TexturePack *pTexturePack;              //  80
+    uint32_t     pTexturePack;              //  80  TexturePack *
 } TexturePackHeader;                        //  84
 
 // TextureAnimEntry, 16 bytes: one frame, and the pixels and palette its
 // texture had when the flipbook was made.
 typedef struct TextureAnimEntry {
     uint32_t     NameHash;                  //   0
-    TextureInfo *pTextureInfo;              //   4
-    uint8_t     *OriginalImageData;         //   8
-    uint8_t     *OriginalPaletteData;       //  12
+    uint32_t     pTextureInfo;              //   4  TextureInfo *
+    uint32_t     OriginalImageData;         //   8  uint8_t *
+    uint32_t     OriginalPaletteData;       //  12  uint8_t *
 } TextureAnimEntry;                         //  16
 
 // TextureAnim, 52 bytes: one flipbook. TimeBase 1 runs it on the real
@@ -172,7 +172,7 @@ typedef struct TextureAnim {
     int32_t   NumFrames;                    //  28
     int32_t   FramesPerSecond;              //  32
     int32_t   TimeBase;                     //  36
-    TextureAnimEntry *TextureAnimTable;     //  40
+    uint32_t  TextureAnimTable;             //  40  TextureAnimEntry *
     int32_t   Valid;                        //  44
     int32_t   CurrentFrame;                 //  48
 } TextureAnim;                              //  52
@@ -189,12 +189,11 @@ typedef struct TextureAnimPack {
 // is loaded.
 typedef struct TextureAnimPackHeader {
     int32_t          Version;               //   0
-    TextureAnimPack *pTextureAnimPack;      //   4
+    uint32_t         pTextureAnimPack;      //   4  TextureAnimPack *
     int32_t          pad[2];                //   8
 } TextureAnimPackHeader;                    //  16
 
-#if UINTPTR_MAX == 0xFFFFFFFFu
-typedef char texturepack_layout_check[
+typedef char texturepack_disc_layout_check[
     (sizeof(TextureInfo) == 164 && offsetof(TextureInfo, NameHash) == 32
      && offsetof(TextureInfo, ImagePlacement) == 48
      && offsetof(TextureInfo, ImageInfos) == 82
@@ -204,18 +203,21 @@ typedef char texturepack_layout_check[
      && offsetof(TextureInfo, ScrollSpeedS) == 124
      && offsetof(TextureInfo, pTexturePack) == 136
      && offsetof(TextureInfo, PaletteVramAddress) == 160
-     && sizeof(LoadedTextureData) == 44 && sizeof(TexturePack) == 148
-     && offsetof(TexturePack, Filename) == 40
-     && offsetof(TexturePack, NameHash) == 104
-     && offsetof(TexturePack, LoadedTextureDataList) == 128
-     && offsetof(TexturePack, MemoryPool) == 144
      && sizeof(TexturePackHeader) == 84
      && offsetof(TexturePackHeader, pTexturePack) == 80
      && sizeof(TextureAnimEntry) == 16
      && sizeof(TextureAnim) == 52
      && offsetof(TextureAnim, TextureAnimTable) == 40
-     && sizeof(TextureAnimPack) == 24
      && sizeof(TextureAnimPackHeader) == 16) ? 1 : -1];
+
+#if UINTPTR_MAX == 0xFFFFFFFFu
+typedef char texturepack_layout_check[
+    (sizeof(LoadedTextureData) == 44 && sizeof(TexturePack) == 148
+     && offsetof(TexturePack, Filename) == 40
+     && offsetof(TexturePack, NameHash) == 104
+     && offsetof(TexturePack, LoadedTextureDataList) == 128
+     && offsetof(TexturePack, MemoryPool) == 144
+     && sizeof(TextureAnimPack) == 24) ? 1 : -1];
 #endif
 
 // TexturePackList and TextureAnimPackList, 0x00323e98 and 0x00323ea0

@@ -25,7 +25,7 @@ int32_t EnvPassAlphaD = 1;
 int32_t EnvPassAlphaFix = 16;
 int32_t eViewShowOne;
 
-bNode SolidList;
+bNode32 SolidList;
 bNode ModelList;
 
 static eView *pCurrentView;
@@ -113,9 +113,8 @@ void eview_static_init(void)
 
     // The list heads come first, each linked to itself; the other three are
     // the texture manager's.
-    SolidList.prev = &SolidList;
+    bnode32_init_head(&SolidList);
     ModelList.prev = &ModelList;
-    SolidList.next = &SolidList;
     ModelList.next = &ModelList;
     camera_init(&FlailerCamera);
     camera_init(&Player1Camera);

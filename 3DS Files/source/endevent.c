@@ -144,7 +144,7 @@ static const char *get_translated_string_by_name(const char *s)
 // CarTypeInfo::GetShortName, 0x00187eb8, as endresults.c's.
 static const char *car_type_info_get_short_name(const CarTypeInfo *ct)
 {
-    return get_translated_string(ct->pCarSpecs->FullName);
+    return get_translated_string(cartypeinfo_specs(ct)->FullName);
 }
 
 // DriverInfo::GetName, 0x00188770, as endresults.c's.

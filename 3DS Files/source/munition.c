@@ -35,10 +35,9 @@ BSlotPool *RocketSlotPool;
 BSlotPool *SmokeBombSlotPool;
 BSlotPool *DroppedSpikesSlotPool;
 
-bNode RocketEmitters        = { &RocketEmitters, &RocketEmitters };
-bNode SmokeBombEmitters     = { &SmokeBombEmitters, &SmokeBombEmitters };
-bNode DroppedSpikesEmitters = { &DroppedSpikesEmitters,
-                                &DroppedSpikesEmitters };
+bNode32 RocketEmitters;
+bNode32 SmokeBombEmitters;
+bNode32 DroppedSpikesEmitters;
 
 MunitionEffectsHandler *TheMunitionEffectsHandler;
 
@@ -144,7 +143,7 @@ static void init_dropped_spikes(void)
 }
 
 // The Fini three: 0x001becf0, 0x001bf4a0 and 0x001bf048.
-static void fini_class(BSlotPool **pool, bNode *emitters)
+static void fini_class(BSlotPool **pool, bNode32 *emitters)
 {
     if (*pool != NULL) {
         bDeleteSlotPool(*pool);
@@ -343,7 +342,7 @@ void munition_backup(CollisionBody *b, float t)
 
 // The explosion common to the three OnLifetimeEnds: nothing with no
 // handler.
-static int32_t explode(Munition *m, bNode *emitters, const ExplodeParams *p,
+static int32_t explode(Munition *m, bNode32 *emitters, const ExplodeParams *p,
                        MunitionsType type)
 {
     bMatrix4 mat;
@@ -737,11 +736,12 @@ void munitioneffectshandler_do_timestep(MunitionEffectsHandler *h, float dt)
 }
 
 void munitioneffectshandler_add_effect(MunitionEffectsHandler *h,
-                                       bNode *list, const bMatrix4 *m)
+                                       bNode32 *list, const bMatrix4 *m)
 {
-    bNode *n;
+    bNode32 *n;
 
-    for (n = list->next; n != list; n = n->next) {
+    bnode32_ensure(list);
+    for (n = bnode32_next(list); n != list; n = bnode32_next(n)) {
         AcidEmitter *c = afx_copy_emitter((const AcidEmitter *)(void *)n);
         bPNode      *p;
         bNode       *head;

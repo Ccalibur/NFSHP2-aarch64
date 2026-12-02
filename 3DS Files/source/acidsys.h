@@ -67,11 +67,11 @@ enum {
 
 // AcidEmitterData, 544 bytes (type#1490).
 typedef struct AcidEmitterData {
-    bNode     Node;                         //   0
+    bNode32   Node;                         //   0
     uint32_t  NameHash;                     //   8
     uint32_t  TextureNameHash;              //  12
     uint32_t  GroupNameHash;                //  16
-    void     *Texture;                      //  20  TextureInfo *
+    uint32_t  Texture;                      //  20  TextureInfo *
     uint8_t   SpreadAsDisc;                 //  24
     uint8_t   ContactSheetW;                //  25
     uint8_t   ContactSheetH;                //  26
@@ -117,14 +117,14 @@ struct AcidActiveGroup;
 
 // AcidEmitter, 192 bytes (type#1514).
 typedef struct AcidEmitter {
-    bNode     Node;                         //   0
+    bNode32   Node;                         //   0
     uint32_t  NameHash;                     //   8
     uint32_t  EmitterDataNameHash;          //  12
     int32_t   State;                        //  16  ACID_*
     float     RemainingCycleTime;           //  20
     float     EmissionCountdown;            //  24
-    AcidEmitterData *EmitterData;           //  28
-    struct AcidActiveGroup *LastActiveGroup; // 32
+    uint32_t  EmitterData;                  //  28  AcidEmitterData *
+    uint32_t  LastActiveGroup;              //  32  struct AcidActiveGroup *
     uint32_t  RandomSeed;                   //  36
     uint32_t  DontEmit;                     //  40
     uint32_t  pad2;                         //  44
@@ -132,6 +132,11 @@ typedef struct AcidEmitter {
     bVector4  InheritVelocity;              // 112
     char      Name[64];                     // 128
 } AcidEmitter;                              // 192
+
+static inline AcidEmitterData *acid_emitter_data(const AcidEmitter *e)
+{
+    return (AcidEmitterData *)p32_ptr(e->EmitterData);
+}
 
 // AcidParticle, 32 bytes (type#2708). Life is seconds times 1024, which
 // DoTimeStep reads signed (lh): a life past 32 s, 60 s at most, is
@@ -167,7 +172,7 @@ typedef struct AcidActiveGroup {
 // AcidEffectSystem, 96 bytes (type#1570).
 typedef struct AcidEffectSystem {
     bNode     ActiveGroupList;              //   0  bTList<AcidActiveGroup>
-    bNode     AutoEmitterList;              //   8  bTList<AcidEmitter>
+    bNode32   AutoEmitterList;              //   8  bTList<AcidEmitter>
     bVector4  InterestPoints[3];            //  16
     AcidEmitter *CurrentEmitter;            //  64
     int32_t   SelectEmitterIndex;           //  68
@@ -184,13 +189,13 @@ typedef struct AcidEffectSystem {
     float     UpdateTime;                   //  92
 } AcidEffectSystem;                         //  96
 
-#if UINTPTR_MAX == 0xFFFFFFFFu
 typedef char acid_data_size_check[sizeof(AcidEmitterData) == 544 ? 1 : -1];
 typedef char acid_data_name_check[
     offsetof(AcidEmitterData, Name) == 384 ? 1 : -1];
 typedef char acid_emitter_size_check[sizeof(AcidEmitter) == 192 ? 1 : -1];
 typedef char acid_emitter_world_check[
     offsetof(AcidEmitter, LocalWorld) == 48 ? 1 : -1];
+#if UINTPTR_MAX == 0xFFFFFFFFu
 typedef char acid_particle_size_check[sizeof(AcidParticle) == 32 ? 1 : -1];
 typedef char acid_group_size_check[sizeof(AcidActiveGroup) == 28 ? 1 : -1];
 typedef char acid_system_size_check[sizeof(AcidEffectSystem) == 96 ? 1 : -1];
@@ -206,7 +211,7 @@ extern BSlotPool *AcidEmitterSlotPool;      // gp-23520
 // The emitters made from the pool and not yet deleted. The copies count,
 // and so do the deletes of an emitter that was never counted.
 extern int32_t    NumAcidEmitters;          // gp-23516
-extern bNode      EmitterDataList;          // gp-23512, bTList
+extern bNode32    EmitterDataList;          // gp-23512, bTList
 // The auto emitters' first seeds come from here: 0x23985727 at boot.
 extern uint32_t   AcidRandomSeed;           // gp-23504
 extern AcidEffectSystem FrameEffects;       // 0x002ef5e0
@@ -279,11 +284,11 @@ AcidEmitter *afx_copy_emitter(const AcidEmitter *src);
 // afxGetEmitters (0x001272e0): a copy of each of WorldEffects' auto
 // emitters whose data is of that group, onto the list's tail in turn. A
 // copy the pool cannot give is left out.
-void afx_get_emitters(bNode *list, uint32_t group_hash);
+void afx_get_emitters(bNode32 *list, uint32_t group_hash);
 
 // afxDeleteEmitters (0x00127368): each emitter off the list from its head
 // and deleted.
-void afx_delete_emitters(bNode *list);
+void afx_delete_emitters(bNode32 *list);
 
 // AcidEmitter::SetEmitterData(AcidEmitterData *) (0x001273c0): set and 1,
 // or for NULL, left and 0. SetEmitterData(unsigned int) (0x001273d8): the

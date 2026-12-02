@@ -27,8 +27,8 @@ void (*gCarUnAssignAnimatedDriverFn)(Car *c);
 void (*gBodyDamageSetALevelInfoFn)(BodyDamage *bd, const char *name);
 void (*gBodyDamageAddModelFn)(BodyDamage *bd, eModel *m, const char *name,
                               int32_t flag);
-void (*gAfxGetEmittersFn)(bNode *list, uint32_t effect_hash);
-void (*gAcidEmitterDeleteFn)(bNode *emitter, int32_t flags);
+void (*gAfxGetEmittersFn)(bNode32 *list, uint32_t effect_hash);
+void (*gAcidEmitterDeleteFn)(bNode32 *emitter, int32_t flags);
 
 // 0x002dfd40 as the static constructor (0x00124528) leaves it.
 CarPartCullInfo CarPartCullInfoTable[NUM_CULLABLE_CAR_PARTS] = {
@@ -380,7 +380,7 @@ void carrenderinfo_create_car_light_flares(CarRenderInfo *ri)
         } else {
             f->DirectionX = f->DirectionY = f->DirectionZ = 0.0f;
         }
-        node_add_tail(&ri->LightFlareList, &f->Node);
+        bnode32_add_tail(&ri->LightFlareList, &f->Node);
     }
 }
 
@@ -469,9 +469,9 @@ CarRenderInfo *carrenderinfo_construct(CarRenderInfo *ri, RideInfo *ride,
     clear_models(&ri->DashboardWheel, 1);
     clear_models(&ri->SpeedometerNeedle, 1);
     clear_models(&ri->TachometerNeedle, 1);
-    ri->LightFlareList.next = ri->LightFlareList.prev = &ri->LightFlareList;
+    bnode32_init_head(&ri->LightFlareList);
     for (i = 0; i < CARRENDERINFO_NUM_EMITTERS; i++)
-        ri->EmitterList[i].next = ri->EmitterList[i].prev = &ri->EmitterList[i];
+        bnode32_init_head(&ri->EmitterList[i]);
     for (i = 0; i < CARRENDERINFO_NUM_EMITTER_POSITIONS; i++)
         ri->EmitterPositionList[i].Head = ri->EmitterPositionList[i].Tail =
             (bSNode *)(void *)&ri->EmitterPositionList[i];
@@ -827,12 +827,13 @@ void carrenderinfo_delete(CarRenderInfo *ri, int32_t flags)
 
     // ~bTList<AcidEmitter>: each emitter unlinked and deleted with 3.
     for (i = CARRENDERINFO_NUM_EMITTERS - 1; i >= 0; i--) {
-        bNode *l = &ri->EmitterList[i];
+        bNode32 *l = &ri->EmitterList[i];
 
-        while (l->next != l) {
-            bNode *n = l->next;
+        bnode32_ensure(l);
+        while (!bnode32_empty(l)) {
+            bNode32 *n = bnode32_next(l);
 
-            node_unlink(n);
+            bnode32_remove(n);
             if (gAcidEmitterDeleteFn == NULL)
                 abort();
             gAcidEmitterDeleteFn(n, 3);
@@ -840,10 +841,11 @@ void carrenderinfo_delete(CarRenderInfo *ri, int32_t flags)
     }
 
     // ~bTList<eLightFlare>: each flare back to its pool.
-    while (ri->LightFlareList.next != &ri->LightFlareList) {
-        bNode *n = ri->LightFlareList.next;
+    bnode32_ensure(&ri->LightFlareList);
+    while (!bnode32_empty(&ri->LightFlareList)) {
+        bNode32 *n = bnode32_next(&ri->LightFlareList);
 
-        node_unlink(n);
+        bnode32_remove(n);
         bSlotFree(eLightFlareSlotPool, n);
     }
 

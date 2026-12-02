@@ -27,7 +27,7 @@
 
 // Retail makes both empty in BodyDamage.obj's static constructor
 // (0x001b5440); a constant initialiser does the same.
-bNode BodyDamageInfoList = { &BodyDamageInfoList, &BodyDamageInfoList };
+bNode32 BodyDamageInfoList;
 bNode BodyDamageList = { &BodyDamageList, &BodyDamageList };
 
 // 0x00313b80, as the disc has it. The levels' thresholds are the zone's
@@ -76,18 +76,13 @@ static uint32_t item_level(uint32_t word, int32_t item)
 int loader_body_damage(uint8_t *chunk)
 {
     BodyDamageInfo *info;
-    bNode *last;
 
     if (bchunk_u32(chunk) != BODY_DAMAGE_ID)
         return 0;
     info = (BodyDamageInfo *)(void *)(chunk + 8);
-    last = BodyDamageInfoList.prev;
-    last->next = &info->Node;
-    info->Node.prev = last;
-    BodyDamageInfoList.prev = &info->Node;
-    info->Node.next = &BodyDamageInfoList;
-    info->pKeys = (uint32_t *)(void *)(info + 1);
-    info->pVertexIndices = NULL;
+    bnode32_add_tail(&BodyDamageInfoList, &info->Node);
+    info->pKeys = p32_of(info + 1);
+    info->pVertexIndices = 0;
     return 1;
 }
 
@@ -98,16 +93,17 @@ int unloader_body_damage(uint8_t *chunk)
     if (bchunk_u32(chunk) != BODY_DAMAGE_ID)
         return 0;
     info = (BodyDamageInfo *)(void *)(chunk + 8);
-    info->Node.prev->next = info->Node.next;
-    info->Node.next->prev = info->Node.prev;
+    bnode32_remove(&info->Node);
     return 1;
 }
 
 BodyDamageInfo *find_body_damage_info(uint32_t name_hash)
 {
-    bNode *n;
+    bNode32 *n;
 
-    for (n = BodyDamageInfoList.next; n != &BodyDamageInfoList; n = n->next) {
+    bnode32_ensure(&BodyDamageInfoList);
+    for (n = bnode32_next(&BodyDamageInfoList); n != &BodyDamageInfoList;
+         n = bnode32_next(n)) {
         BodyDamageInfo *info = (BodyDamageInfo *)(void *)n;
 
         if (info->NameHash == name_hash)
@@ -140,7 +136,7 @@ static int32_t model_damage_vertex(BodyDamageModel *m, bVector3 *pos,
                                    uint16_t *colour, int32_t polys)
 {
     BodyDamage *b = m->pBodyDamage;
-    uint32_t    key = m->pBodyDamageInfo->pKeys[m->KeyNum];
+    uint32_t    key = ((const uint32_t *)p32_ptr(m->pBodyDamageInfo->pKeys))[m->KeyNum];
     int32_t     zone;
     float       applied, visible, delta;
 

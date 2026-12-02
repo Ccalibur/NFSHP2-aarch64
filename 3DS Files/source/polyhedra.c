@@ -55,10 +55,7 @@ const int32_t TriWaferVerticesNearEdges[4][2] = {
     { 0, 1 }, { 1, 2 }, { 0, 2 }, { 0, 0 },
 };
 
-VCPolyhedronNode PipelinePolyhedronList = {
-    (VCPolyhedron *)&PipelinePolyhedronList,
-    (VCPolyhedron *)&PipelinePolyhedronList,
-};
+VCPolyhedronNode PipelinePolyhedronList;
 
 int32_t TestCounter = 5248;
 
@@ -71,7 +68,21 @@ static VCPolyhedronNode *node(VCPolyhedron *p)
     return (VCPolyhedronNode *)(void *)p;
 }
 
+static VCPolyhedronNode *node32(uint32_t addr)
+{
+    return (VCPolyhedronNode *)p32_ptr(addr);
+}
+
 #define LIST_HEAD ((VCPolyhedron *)(void *)&PipelinePolyhedronList)
+
+static void poly_list_ensure(void)
+{
+    if (PipelinePolyhedronList.next == 0) {
+        uint32_t self = p32_of(&PipelinePolyhedronList);
+        PipelinePolyhedronList.next = self;
+        PipelinePolyhedronList.prev = self;
+    }
+}
 
 static bVector3 vertex_pos(const VCFeature *f)
 {
@@ -107,7 +118,7 @@ RectPolyhedron *rectpoly_init(RectPolyhedron *r, float xmax, float xmin,
         v.pad = 0.0f;
         pl = vcpoly_new_voronoi_planes(p, 3);
         for (k = 0; k < 3; k++)
-            pl[k].Neighbor = &p->pEdges[RectEdgesNearVertices[i][k]].Feature;
+            pl[k].Neighbor = p32_of(&vc_poly_edges(p)[RectEdgesNearVertices[i][k]].Feature);
         vcpoly_new_vertex(p, &v, 3, pl);
     }
 
@@ -129,7 +140,7 @@ RectPolyhedron *rectpoly_init(RectPolyhedron *r, float xmax, float xmin,
         }
         pl = vcpoly_new_voronoi_planes(p, 4);
         for (k = 0; k < 4; k++)
-            pl[k].Neighbor = &p->pEdges[RectEdgesNearFaces[i][k]].Feature;
+            pl[k].Neighbor = p32_of(&vc_poly_edges(p)[RectEdgesNearFaces[i][k]].Feature);
         vcpoly_new_face(p, &v, d, 4, pl);
     }
 
@@ -140,12 +151,12 @@ RectPolyhedron *rectpoly_init(RectPolyhedron *r, float xmax, float xmin,
         pl = vcpoly_new_voronoi_planes(p, 4);
         for (k = 0; k < 2; k++) {
             pl[2 + k].Neighbor =
-                &p->pFaces[RectFacesNearEdges[i][k]].Feature;
+                p32_of(&vc_poly_faces(p)[RectFacesNearEdges[i][k]].Feature);
             pl[k].Neighbor =
-                &p->pVertices[RectVerticesNearEdges[i][k]].Feature;
+                p32_of(&vc_poly_vertices(p)[RectVerticesNearEdges[i][k]].Feature);
         }
-        head = vertex_pos(pl[1].Neighbor);
-        tail = vertex_pos(pl[0].Neighbor);
+        head = vertex_pos(vc_neighbor(&pl[1]));
+        tail = vertex_pos(vc_neighbor(&pl[0]));
         v.x = head.x - tail.x;
         v.y = head.y - tail.y;
         v.z = head.z - tail.z;
@@ -217,7 +228,7 @@ void waferpoly_init(WaferPolyhedron *w, const TrackPolygon *tp,
             int32_t e = tri ? TriWaferEdgesNearVertices[i][k]
                             : WaferEdgesNearVertices[i][k];
 
-            pl[k].Neighbor = &p->pEdges[e].Feature;
+            pl[k].Neighbor = p32_of(&vc_poly_edges(p)[e].Feature);
         }
         v.x = tp->Vertices[i].x - origin->x;
         v.y = tp->Vertices[i].y - origin->y;
@@ -239,7 +250,7 @@ void waferpoly_init(WaferPolyhedron *w, const TrackPolygon *tp,
 
         pl = vcpoly_new_voronoi_planes(p, 4);
         for (k = 0; k < nf; k++)
-            pl[k].Neighbor = &p->pEdges[WaferEdgesNearFaces[i][k]].Feature;
+            pl[k].Neighbor = p32_of(&vc_poly_edges(p)[WaferEdgesNearFaces[i][k]].Feature);
         if (i == 0) {
             n.x = tp->Normal.x;
             n.y = tp->Normal.y;
@@ -267,11 +278,11 @@ void waferpoly_init(WaferPolyhedron *w, const TrackPolygon *tp,
             int32_t c = tri ? TriWaferVerticesNearEdges[i][k]
                             : WaferVerticesNearEdges[i][k];
 
-            pl[2 + k].Neighbor = &p->pFaces[f].Feature;
-            pl[k].Neighbor = &p->pVertices[c].Feature;
+            pl[2 + k].Neighbor = p32_of(&vc_poly_faces(p)[f].Feature);
+            pl[k].Neighbor = p32_of(&vc_poly_vertices(p)[c].Feature);
         }
-        head = vertex_pos(pl[1].Neighbor);
-        tail = vertex_pos(pl[0].Neighbor);
+        head = vertex_pos(vc_neighbor(&pl[1]));
+        tail = vertex_pos(vc_neighbor(&pl[0]));
         v.x = head.x - tail.x;
         v.y = head.y - tail.y;
         v.z = head.z - tail.z;
@@ -321,6 +332,7 @@ int loader_collision_volumes(uint8_t *chunk)
 
     if (bchunk_u32(chunk) != CHUNK_COLLISION_VOLUMES)
         return 0;
+    poly_list_ensure();
     end = next_chunk(chunk);
     // The group's chunk ids are not looked at: header, vertices, edges,
     // faces and planes, in that order.
@@ -331,11 +343,12 @@ int loader_collision_volumes(uint8_t *chunk)
         uint8_t *cp = next_chunk(cf);
         PipelinePolyhedron *pp = (PipelinePolyhedron *)(void *)payload16(c);
         VCPolyhedron *p = &pp->Poly;
+        uint32_t p32 = p32_of(p);
 
         node(p)->prev = PipelinePolyhedronList.prev;
-        node(PipelinePolyhedronList.prev)->next = p;
-        PipelinePolyhedronList.prev = p;
-        node(p)->next = LIST_HEAD;
+        node32(PipelinePolyhedronList.prev)->next = p32;
+        PipelinePolyhedronList.prev = p32;
+        node(p)->next = p32_of(LIST_HEAD);
 
         vcpoly_memory_image_load(
             p, (VCVertex *)(void *)payload16(cv),
@@ -356,6 +369,7 @@ int unloader_collision_volumes(uint8_t *chunk)
 
     if (bchunk_u32(chunk) != CHUNK_COLLISION_VOLUMES)
         return 0;
+    poly_list_ensure();
     end = next_chunk(chunk);
     for (c = chunk + 8; c < end; c = next_chunk(c)) {
         VCPolyhedron *p;
@@ -363,8 +377,8 @@ int unloader_collision_volumes(uint8_t *chunk)
         if (bchunk_u32(c) != CHUNK_COLLISION_VOLUME)
             continue;
         p = (VCPolyhedron *)(void *)payload16(c);
-        node(p->Link.prev)->next = p->Link.next;
-        node(p->Link.next)->prev = p->Link.prev;
+        node32(p->Link.prev)->next = p->Link.next;
+        node32(p->Link.next)->prev = p->Link.prev;
         vcpoly_memory_image_unload(p);
     }
     return 1;
@@ -375,7 +389,10 @@ PipelinePolyhedron *find_pipeline_polyhedron(uint32_t name_hash,
 {
     VCPolyhedron *p;
 
-    for (p = PipelinePolyhedronList.next; p != LIST_HEAD; p = p->Link.next) {
+    poly_list_ensure();
+    for (p = (VCPolyhedron *)p32_ptr(PipelinePolyhedronList.next);
+         p != LIST_HEAD;
+         p = (VCPolyhedron *)p32_ptr(p->Link.next)) {
         PipelinePolyhedron *pp = (PipelinePolyhedron *)p;
 
         if (pp->NameHash != name_hash)
@@ -399,9 +416,9 @@ void pipelinepoly_move_center_of_gravity(PipelinePolyhedron *pp,
     d.z = 0.0f - cog->z;
     d.pad = 1.0f - cog->pad;
     for (i = 0; i < p->NumVertices; i++)
-        vcvertex_move(&p->pVertices[i], &d);
+        vcvertex_move(&vc_poly_vertices(p)[i], &d);
     for (i = 0; i < p->NumFaces; i++)
-        vcface_move(&p->pFaces[i], &d);
+        vcface_move(&vc_poly_faces(p)[i], &d);
     vcpoly_set_voronoi_planes(p);
     pp->CenterOfGravityFixed = 1;
 }
@@ -413,17 +430,18 @@ void pipelinepoly_destroy(PipelinePolyhedron *p, int32_t flags)
 
 void polyhedra_init_globals(void)
 {
-    PipelinePolyhedronList.prev = LIST_HEAD;
-    PipelinePolyhedronList.next = LIST_HEAD;
+    PipelinePolyhedronList.prev = p32_of(LIST_HEAD);
+    PipelinePolyhedronList.next = p32_of(LIST_HEAD);
 }
 
 void polyhedra_close_globals(void)
 {
     VCPolyhedron *p;
 
-    while ((p = PipelinePolyhedronList.next) != LIST_HEAD) {
-        node(p->Link.prev)->next = p->Link.next;
-        node(p->Link.next)->prev = p->Link.prev;
+    poly_list_ensure();
+    while ((p = (VCPolyhedron *)p32_ptr(PipelinePolyhedronList.next)) != LIST_HEAD) {
+        node32(p->Link.prev)->next = p->Link.next;
+        node32(p->Link.next)->prev = p->Link.prev;
         pipelinepoly_destroy((PipelinePolyhedron *)p, 3);
     }
 }

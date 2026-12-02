@@ -27,23 +27,21 @@
 // the marker belongs to; Param's second byte is what a car's light flares
 // take their direction from.
 typedef struct ePositionMarker {
-    bNode     Node;                         //  0  on PositionMarkerList
+    bNode32   Node;                         //  0  on PositionMarkerList
     uint32_t  NameHash;                     //  8
     uint32_t  TypeHash;                     // 12
     float     Position[3];                  // 16
     uint32_t  Param;                        // 28
 } ePositionMarker;                          // 32
 
-#if UINTPTR_MAX == 0xFFFFFFFFu
 typedef char epositionmarker_layout_check[
     (sizeof(ePositionMarker) == 32
      && offsetof(ePositionMarker, NameHash) == 8
      && offsetof(ePositionMarker, Position) == 16
      && offsetof(ePositionMarker, Param) == 28) ? 1 : -1];
-#endif
 
 // PositionMarkerList, the demo's 0x00323de0 and retail's gp-19328.
-extern bNode PositionMarkerList;
+extern bNode32 PositionMarkerList;
 
 // eFindPositionMarker(unsigned int, unsigned int, ePositionMarker *),
 // 0x001a7f78: the next marker after `prev` -- from the list's head when

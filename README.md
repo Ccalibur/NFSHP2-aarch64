@@ -1,63 +1,101 @@
-# Need for Speed: Hot Pursuit 2 for R36S & PortMaster Handhelds
+# Need for Speed: Hot Pursuit 2 — 64-bit (`aarch64`) / TrimUI Brick & PortMaster Port
 
-An unofficial native port of the PlayStation 2 version of **Need for Speed: Hot Pursuit 2** (2002) to Linux handhelds (R36S, Anbernic RG35XX/RG34XX, Powkiddy, RK3326, Allwinner H700, and other PortMaster-compatible devices), with continued support for the New Nintendo 3DS.
+An unofficial native **64-bit ARM (`aarch64`)** port of the PlayStation 2 version of **Need for Speed: Hot Pursuit 2** (2002) for **TrimUI Brick (Spruce OS)** and other 64-bit Linux handhelds, forked from [manuelpllull/NFSHP2-R36S](https://github.com/manuelpllull/NFSHP2-R36S) (which builds on the PS2 decompilation and New 3DS port by [Octoblimp](https://github.com/Octoblimp) & contributors).
 
-It is the PS2 game itself, not an emulator or a remake: the code was reverse-engineered function-by-function from the retail PAL disc (`SLES-50731`) and reimplemented in C. It runs from your own disc's assets, which you install on the device. Every PS2 release is supported: USA SLUS-20362, Europe SLES-50731 (v1.00 or v2.00), Asia SLPM-65181 or Korea SLPM-67527 (see [docs/releases.md](docs/releases.md)). **No proprietary game data is distributed with this repository.**
+It is the PS2 game itself, not an emulator or a remake: the code was reverse-engineered function-by-function from the retail PS2 disc and reimplemented in C. It runs from your own disc's assets. Every PS2 release is supported: **USA (`SLUS-20362`)**, **Europe (`SLES-50731` v1.00 / v2.00)**, **Asia (`SLPM-65181`)**, and **Korea (`SLPM-67527`)** (see [docs/releases.md](docs/releases.md)).
+
+> **No game files are included in this repository or its releases.** You must supply your own legally obtained PlayStation 2 disc image (`.iso`).
+
+---
+
+## Why This `aarch64` Fork Exists
+
+Upstream `NFSHP2-R36S` ships a 32-bit `armhf` binary because the PS2 engine overlays C structs directly onto raw disc chunks with 32-bit pointer layouts. Devices like the **TrimUI Brick running Spruce OS** are strictly 64-bit `aarch64` (64-bit PowerVR Rogue GE8300 GLES/EGL drivers only, `DEVICE_HAS_ARMHF=N`) and cannot run 32-bit `armhf` GLES binaries.
+
+This fork completes the 64-bit disc-struct conversion (`uint32_t` pointer slots via `p32_of`/`p32_ptr`, 8-byte `bNode32` lists, unconditional layout assertions, 64-bit `fopen64`/`open64` `sdmc:/` path wrapping, 64-bit slot pool sizing, and `mali` SDL2 window fallback) so the port runs natively on 64-bit `aarch64` handhelds while keeping all game allocations below 4 GB via `lowheap.c`.
+
+---
+
+## Tested Hardware & Systems
+
+- **TrimUI Brick (Allwinner A133P, PowerVR Rogue GE8300, 1024×768 4:3, stickless)** running **Spruce OS** (`aarch64`, PortMaster) — **tested & working**.
+- **Any 64-bit `aarch64` PortMaster handheld** with SDL2 and OpenGL ES 2.0 / 3.0 (glibc ≥ 2.27).
+- **32-bit `armhf` handhelds** (R36S, RK3326, Allwinner H700, etc.) and **New Nintendo 3DS** remain supported from the same codebase.
+
+---
+
+## Installation Guide (TrimUI Brick / Spruce OS & 64-bit PortMaster)
+
+### Prerequisites
+- A **TrimUI Brick** running **Spruce OS** (with PortMaster installed) or another `aarch64` PortMaster device.
+- Your own PlayStation 2 **Need for Speed: Hot Pursuit 2** `.iso` image (USA `SLUS-20362`, Europe `SLES-50731` v1.00/v2.00, Asia `SLPM-65181`, or Korea `SLPM-67527`).
+- At least **3 GB** of free space on your SD card (or **6 GB** temporarily if extracting the `.iso` directly on the device).
+
+### Step 1 — Install the Port Package
+1. Download **`nfshp2-aarch64.zip`** from the [Releases](../../releases) page.
+2. Extract it directly into your SD card's Ports folder:
+   - **TrimUI Brick (Spruce OS):** `/Roms/PORTS/`
+   - **Other PortMaster CFWs:** `/roms/ports/` or `/ports/`
+3. Verify you have:
+   ```text
+   Roms/PORTS/
+   ├── NFSHP2.sh
+   └── nfshp2/
+       ├── nfshp2.aarch64
+       ├── nfshp2.cfg
+       ├── port.json
+       ├── cover.jpg
+       ├── screenshot.jpg
+       ├── tools/
+       └── gamedata/
+   ```
+   *(Optional boxart for Spruce OS: convert `nfshp2/cover.jpg` to PNG and place it at `Roms/PORTS/Imgs/NFSHP2.png`, or open the PortMaster app on the Brick to refresh port images.)*
+
+### Step 2 — Add Your Own Game Assets (Choose Method A or Method B)
+
+#### Method A: Automatic On-Device Extraction from `.iso` (Easiest)
+1. Copy your PS2 `.iso` file into:
+   ```text
+   Roms/PORTS/nfshp2/gamedata/your_disc.iso
+   ```
+2. Launch **NFSHP2** from your **Ports** menu.
+3. On first launch, the included native `aarch64` unpacker (`tools/nfshp2-unpack` + `nfshp2_install.py`) automatically extracts `ZDIR.BIN`/`ZZDATA.BIN`, decompresses all 30 tracks, and builds the 25 sound banks into `gamedata/NFSHP2/` (progress is logged to `nfshp2/patchlog.txt`).
+4. Once the game boots to the language/title screen, you can safely delete the `.iso` file from `gamedata/` to reclaim ~3 GB.
+
+#### Method B: Pre-Extract on PC (Fastest — ~25 seconds)
+If you'd rather not copy the `.iso` to the SD card or wait for on-device extraction:
+1. Clone this repository (Python 3.8+ required), and extract `ZDIR.BIN` and `ZZDATA.BIN` from the disc's `NFSHP2/` folder into `PS2 Files/Full Game/` (keep `PAL.TAG` if your disc has it).
+2. Run from the repository root:
+   ```bash
+   python3 tools/zdir_extract.py --retail --decompress
+   python3 tools/audio_pack.py extracted-retail/SOUND extracted-retail/SOUND
+   python3 tools/make_card.py card
+   ```
+   *(Or on Linux with the `nfshp2-unpack` binary, run `python3 r36s/installer/nfshp2_install.py /path/to/disc.iso ./gamedata`.)*
+3. Copy the resulting **`NFSHP2/`** folder onto your SD card at:
+   ```text
+   Roms/PORTS/nfshp2/gamedata/NFSHP2/
+   ```
+   Confirm `Roms/PORTS/nfshp2/gamedata/NFSHP2/GLOBAL/GLOBALB.BUN` exists.
+4. Launch **NFSHP2** from **Ports** — it boots straight into the game!
 
 ---
 
 ## Features
 
 - **Full PS2 Experience:** Hot Pursuit and World Racing modes, Quick Race, You're The Cop, Championship, Ultimate Racer, the career events, police chases with helicopter pursuit, replays, the complete EA TRAX jukebox, every licensed car and track, and the original PS2 cheat codes.
-- **Native Single-Screen 640x480 Framing:** Replaces the dual-screen 3DS presentation with native PS2 single-screen rendering, complete with original PS2 camera field of view, HUD layouts, and dynamic minimap and tachometer anchoring across 4:3, 3:2, and 16:9 displays.
-- **High-Performance GLES Renderer:** Citro3D/Citro2D graphics commands are translated to an optimized OpenGL ES 2.0 / 3.0 backend. Features an independent GL worker thread (`glthread`), persistent GPU vertex/index buffer caching (VBOs), opaque instancing, and persistent shader program caching (`nfshp2_programs.bin`).
-- **On-Device Disc Installer:** Drop your PS2 `.iso` file directly into `ports/nfshp2/gamedata/` and launch the game. The port automatically unpacks `ZDIR.BIN` and `ZZDATA.BIN`, decompresses all 30 track archives, and packs audio banks on the device.
-- **Handheld Quality-of-Life:**
-  - **FPS & Performance Overlay:** Live frame rate, frame times, draw calls, and CPU/GPU metrics (`Select + L1`, or `L3` / `R3`).
-  - **Stick / D-Pad Swap:** Instant toggle between Left Analog Stick and D-Pad steering (`Select + R1`) for stickless handhelds.
-  - **Live Quality Presets:** Real-time cycling between graphics presets (`Select + R2`: Full, Fast, Fastest).
-  - **Safe Exit:** Clean shutdown on `Select + Start` (held for 1 second).
+- **Native Single-Screen 640×480 Framing:** Fills the TrimUI Brick's 1024×768 4:3 display cleanly with original PS2 camera FOV, HUD layouts, and dynamic minimap/tachometer anchoring across 4:3, 3:2, and 16:9 screens.
+- **High-Performance GLES Renderer:** Citro3D/Citro2D graphics commands translated to OpenGL ES 2.0 / 3.0 with a background GL worker thread (`glthread`), persistent VBO caching, opaque instancing, and shader caching (`nfshp2_programs.bin`).
+- **Stickless Handheld Friendly (TrimUI Brick):** D-pad works out of the box for both menu navigation and steering in races, with instant `Select + R1` D-pad/stick swap, `Select + L1` FPS overlay, and `Select + Start` (hold 1s) clean exit.
 
 ---
 
-## Supported Devices & Systems
+## Troubleshooting (TrimUI Brick / Spruce OS)
 
-- **Rockchip RK3326:** R36S, R35S, Powkiddy RGB20S, RG351P/M/V/MP running ArkOS, dArkOS, AmberELEC.
-- **Allwinner H700:** Anbernic RG35XX (2024), RG35XX Plus, RG35XX H, RG34XX, RG40XX running Knulli or Batocera.
-- **General Linux Handhelds:** Any 32-bit `armhf` Linux distribution equipped with SDL2 and OpenGL ES 2.0/3.0.
-- **New Nintendo 3DS:** New 3DS, New 3DS XL, and New 2DS XL running Luma3DS custom firmware (supports Local Wireless multiplayer up to 8 consoles).
-
----
-
-## Installation (PortMaster / Linux Handhelds)
-
-### Method A: Automated On-Device Installation from ISO (Recommended)
-
-1. Copy the PortMaster package (`NFSHP2.sh` and the `nfshp2/` directory) to your SD card's `ports/` directory (e.g. `roms/ports/` or `ports/`).
-2. Copy your PS2 disc ISO image (USA `SLUS-20362`, Europe `SLES-50731` v1.00 or v2.00, Asia `SLPM-65181` or Korea `SLPM-67527`) to:
-   ```
-   ports/nfshp2/gamedata/your_disc.iso
-   ```
-   *(Ensure you have at least 3 GB of free space on your SD card beside the ISO).*
-3. Launch **Need for Speed: Hot Pursuit 2** from your Ports menu.
-4. The first launch automatically extracts the game assets, expands track files, and builds sound banks (progress is displayed on screen and logged to `ports/nfshp2/patchlog.txt`). The process takes about 8 to 10 minutes on an RK3326.
-5. Once the game boots to the language select screen, the installation is complete. You can safely delete the `.iso` file from `ports/nfshp2/gamedata/`.
-
-### Method B: Manual Extraction on PC (Faster / No Python on Device)
-
-If your device firmware does not have `python3`, or you prefer faster extraction:
-
-1. Copy `ZDIR.BIN` and `ZZDATA.BIN` from your disc's `NFSHP2/` folder into `PS2 Files/Full Game/`. The extraction keeps `PAL.TAG` where the disc has it, and `make_card.py` writes `RELEASE.TXT` with the release's name.
-2. From the repository root on your computer (requires Python 3.8+):
-   ```bash
-   python tools/zdir_extract.py --retail --decompress
-   python tools/audio_pack.py extracted-retail/SOUND extracted-retail/SOUND
-   python tools/make_card.py card
-   ```
-3. Copy the resulting `card/NFSHP2` folder to your handheld SD card at:
-   ```
-   ports/nfshp2/gamedata/NFSHP2
-   ```
+- **Logs:** Every launch writes `Roms/PORTS/nfshp2/log.txt`. If a crash occurs, a stack trace is also saved to `Roms/PORTS/nfshp2/gamedata/nfshp2_stderr.txt`.
+- **Performance / Graphics Presets:** In-game **Options → Display** lets you switch **Graphics** (`Full` / `Fast` / `Fastest`) and **Smoke** (`Full` / `Less` / `Least`).
+- **Face Button Layout:** If A/B or X/Y feel swapped, toggle **Options → Controller → Face buttons** (`Standard` vs `Swap A/B & X/Y`) or check Spruce OS's Ports Controller Mode (`X360` recommended).
+- **GL Thread Fallback:** If you ever encounter a GPU driver hiccup, uncomment `NFSHP2_GLTHREAD=0` in `Roms/PORTS/nfshp2/nfshp2.cfg`.
 
 ---
 
@@ -156,22 +194,33 @@ Enter these 8-button sequences on the Main Menu to unlock bonus cars, tracks, an
 
 ## Building from Source
 
-### R36S & Linux Handhelds (`armhf` / `aarch64`)
+### R36S, TrimUI Brick & Linux Handhelds (`aarch64` / `armhf`)
 
 The build is automated inside Docker:
 
 ```bash
-# 32-bit ARM build (recommended for R36S / PortMaster)
-sh r36s/build.sh
+# 1. Build the Debian 10 cross-compilation image (once)
+docker build -t nfshp2-r36s-build -f r36s/Dockerfile r36s
 
-# 64-bit ARM build
+# 2. Build 64-bit ARM binary (TrimUI Brick / Spruce OS / 64-bit PortMaster)
 ARCH=aarch64 sh r36s/build.sh
 
-# Package into PortMaster zip and folder layout
-sh r36s/package.sh
+# 3. Build static aarch64 unpacker for on-device .iso extraction
+ARCH=aarch64 sh r36s/installer/unpack/build.sh
+
+# 4. Package into a game-data-free PortMaster zip
+ARCH=aarch64 sh r36s/package.sh
 ```
 
-The resulting package is output to `r36s/build/portmaster/nfshp2.zip`.
+The resulting package is output to `r36s/build/portmaster/nfshp2-aarch64.zip`.
+
+For 32-bit `armhf` devices (R36S / RK3326 / H700), build using `r36s/Dockerfile.armhf` and omit `ARCH=aarch64`:
+
+```bash
+sh r36s/build.sh
+sh r36s/installer/unpack/build.sh
+sh r36s/package.sh
+```
 
 ### New Nintendo 3DS
 

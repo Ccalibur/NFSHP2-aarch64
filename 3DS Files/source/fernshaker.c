@@ -77,13 +77,7 @@ void fern_shaker_info_init(FernShakerInfo *info, const char *animation,
 
 void fern_shaker_info_destroy(FernShakerInfo *info, int32_t flags)
 {
-    bNode *list = &info->EmitterList, *n;
-
-    // ~bTList<AcidEmitter>(list, 2).
-    for (n = list->next; n != list; n = list->next) {
-        unlink_node(n);
-        acid_emitter_delete((AcidEmitter *)n, 3);
-    }
+    afx_delete_emitters(&info->EmitterList);
     // __builtin_delete, which is bFree.
     if ((flags & 1) != 0)
         bFree(info);
@@ -106,10 +100,7 @@ void init_fern_shakers(void)
     pFernShakerInfoTable = (FernShakerInfo *)(void *)(block
                                                       + FERN_INFO_COOKIE);
     for (i = 0; i < 2; i++) {
-        bNode *l = &pFernShakerInfoTable[i].EmitterList;
-
-        l->next = l;
-        l->prev = l;
+        bnode32_init_head(&pFernShakerInfoTable[i].EmitterList);
     }
     fern_shaker_info_init(&pFernShakerInfoTable[0], "BUSHSHAKE_A",
                           "BUSHSHAKE_A");
@@ -167,10 +158,10 @@ FernShaker *fern_shaker_construct(FernShaker *s, uint32_t code)
     s->pSceneryInstance = NULL;
     s->pWorldObject = NULL;
     s->pFernShakerInfo = NULL;
-    if (h == NULL || h->pSceneryInstance == NULL)
+    if (h == NULL || h->pSceneryInstance == 0)
         return s;
-    inst = &h->pSceneryInstance[code & 0xffffu];
-    model = h->pSceneryInfo[inst->SceneryInfoNumber].pModel[0];
+    inst = &scenery_instance_table(h)[code & 0xffffu];
+    model = scenery_info_model(&scenery_info_table(h)[inst->SceneryInfoNumber], 0);
     if (model == NULL || emodel_get_rigid_animation(model) == NULL)
         return s;
     instance_matrix(&m, inst);
@@ -208,7 +199,7 @@ void fern_shaker_shake(FernShaker *s, const bVector3 *vel)
     eModel                *model;
     const eRigidAnimation *anim;
     float                  speed, shake;
-    bNode                 *list, *n;
+    bNode32               *list, *n;
     bMatrix4               m;
 
     if (inst == NULL)
@@ -240,7 +231,8 @@ void fern_shaker_shake(FernShaker *s, const bVector3 *vel)
         return;
     instance_matrix(&m, inst);
     list = &s->pFernShakerInfo->EmitterList;
-    for (n = list->next; n != list; n = n->next) {
+    bnode32_ensure(list);
+    for (n = bnode32_next(list); n != list; n = bnode32_next(n)) {
         AcidEmitter *e = (AcidEmitter *)n;
 
         e->LocalWorld = m;

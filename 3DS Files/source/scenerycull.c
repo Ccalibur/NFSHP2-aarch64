@@ -168,9 +168,9 @@ static int32_t classify_box(const SceneryBoundingBox *b,
 
 int32_t scenery_is_visible(ScenerySectionHeader *h, SceneryCullInfo *ci)
 {
-    if (h->SceneryTreeNodeTable == NULL)
+    if (h->SceneryTreeNodeTable == 0)
         return 0;
-    return classify_box(&h->SceneryTreeNodeTable[0].BBox, ci) != 0;
+    return classify_box(&scenery_tree_table(h)[0].BBox, ci) != 0;
 }
 
 static void add_draw_info(SceneryCullInfo *ci, eModel *m, int32_t cls,
@@ -188,7 +188,7 @@ static void add_draw_info(SceneryCullInfo *ci, eModel *m, int32_t cls,
 void scenery_draw_a_scenery(ScenerySectionHeader *h, int32_t index,
                             SceneryCullInfo *ci, int32_t cls)
 {
-    SceneryInstance *s = &h->pSceneryInstance[index];
+    SceneryInstance *s = &scenery_instance_table(h)[index];
     SceneryInfo *info;
     eModel *model;
     bMatrix4 *m;
@@ -199,7 +199,7 @@ void scenery_draw_a_scenery(ScenerySectionHeader *h, int32_t index,
     // only reads and returns, so the box waits until the piece would be
     // drawn (TASKS 46): one excluded, too small or with no model for its
     // size is not drawn whatever the box.
-    info = &h->pSceneryInfo[s->SceneryInfoNumber];
+    info = &scenery_info_table(h)[s->SceneryInfoNumber];
     if ((int32_t)s->ExcludeFlags & ci->ExcludeFlags & 0xff)
         return;
 
@@ -231,9 +231,9 @@ void scenery_draw_a_scenery(ScenerySectionHeader *h, int32_t index,
     for (k = 0; k < 3; k++) {
         if (size < info->FarClipSize[k])
             continue;
-        if (info->pModel[k] == NULL)
+        if (info->pModel[k] == 0)
             continue;
-        model = info->pModel[k];
+        model = scenery_info_model(info, k);
         lod = k;
         break;
     }
@@ -314,7 +314,7 @@ static SceneryTreeNode *child_node(ScenerySectionHeader *h, int16_t code)
     int16_t i = (int16_t)(-(int32_t)code);
 
     return (SceneryTreeNode *)(void *)
-        ((uint8_t *)h->SceneryTreeNodeTable
+        ((uint8_t *)scenery_tree_table(h)
          + (intptr_t)i * (intptr_t)sizeof(SceneryTreeNode));
 }
 
@@ -326,7 +326,7 @@ void scenery_tree_cull(ScenerySectionHeader *h, SceneryCullInfo *ci)
     uint8_t classes[TREE_STACK];
     int32_t top = 1;
 
-    nodes[0] = h->SceneryTreeNodeTable;
+    nodes[0] = scenery_tree_table(h);
     classes[0] = 1;
     do {
         SceneryTreeNode *n;
@@ -388,10 +388,11 @@ int32_t scenery_what_sections_should_we_draw(GrandSceneryCullInfo *g,
     z = scenery_find_visible_zone(
         (const bVector2 *)(const void *)&view->pCamera->CurrentKey.Position);
     if (z == NULL) {
-        bNode *p;
+        bNode32 *p;
 
-        for (p = ScenerySectionHeaderList.next;
-             p != &ScenerySectionHeaderList; p = p->next) {
+        bnode32_ensure(&ScenerySectionHeaderList);
+        for (p = bnode32_next(&ScenerySectionHeaderList);
+             p != &ScenerySectionHeaderList; p = bnode32_next(p)) {
             ScenerySectionHeader *h = (ScenerySectionHeader *)(void *)p;
 
             if (h->SectionNumber < 100 && n < max)
@@ -441,7 +442,7 @@ void scenery_cull_view(GrandSceneryCullInfo *g, SceneryCullInfo *ci)
         if (secs[i] < 0)
             continue;
         h = ScenerySectionHeaderTable[secs[i]];
-        if (h == NULL || h->SceneryTreeNodeTable == NULL)
+        if (h == NULL || h->SceneryTreeNodeTable == 0)
             continue;
         scenery_tree_cull(h, ci);
     }
@@ -485,7 +486,7 @@ void scenery_batch_cull_views(GrandSceneryCullInfo *g)
         if (secs[i] < 0)
             continue;
         h = ScenerySectionHeaderTable[secs[i]];
-        if (h->SceneryTreeNodeTable != NULL) {
+        if (h->SceneryTreeNodeTable != 0) {
             for (v = 0; v < g->NumCullInfos; v++) {
                 if (h->ViewsVisibleThisFrame & (1u << v))
                     scenery_tree_cull(h, &g->SceneryCullInfos[v]);

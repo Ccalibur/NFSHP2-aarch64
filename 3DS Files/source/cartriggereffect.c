@@ -17,8 +17,8 @@ void car_trigger_effect(Car *c, CarEffect effect, float scale,
                         int32_t where, bVector3 *vel)
 {
     CarRenderInfo  *ri = c->pRenderInfo;
-    bNode          *list;
-    bNode          *n;
+    bNode32        *list;
+    bNode32        *n;
     const bVector3 *origin;
     int32_t         wheel;
     bMatrix4        body;
@@ -44,7 +44,8 @@ void car_trigger_effect(Car *c, CarEffect effect, float scale,
     body.v3.z = origin->z;
     body.v3.w = 1.0f;
 
-    for (n = list->next; n != list; n = n->next) {
+    bnode32_ensure(list);
+    for (n = bnode32_next(list); n != list; n = bnode32_next(n)) {
         AcidEmitter *e     = (AcidEmitter *)n;
         bMatrix4     saved = e->LocalWorld;
         bSList      *places;
@@ -52,7 +53,7 @@ void car_trigger_effect(Car *c, CarEffect effect, float scale,
 
         places = wheel != 0
                      ? &ri->EmitterPositionList[wheel]
-                     : &ri->EmitterPositionList[e->EmitterData->CarPosition];
+                     : &ri->EmitterPositionList[acid_emitter_data(e)->CarPosition];
         for (p = places->Head; p != (bSNode *)places; p = p->next) {
             const CarEmitterPosition *at = (const CarEmitterPosition *)p;
             bMatrix4                  world;

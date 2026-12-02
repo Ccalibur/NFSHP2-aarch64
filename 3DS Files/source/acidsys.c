@@ -25,7 +25,7 @@ BSlotPool       *AcidParticleSlotPool;
 BSlotPool       *AcidActiveGroupSlotPool;
 BSlotPool       *AcidEmitterSlotPool;
 int32_t          NumAcidEmitters;
-bNode            EmitterDataList = { &EmitterDataList, &EmitterDataList };
+bNode32          EmitterDataList;
 uint32_t         AcidRandomSeed = 0x23985727u;
 AcidEffectSystem FrameEffects;
 AcidEffectSystem WorldEffects;
@@ -113,8 +113,7 @@ static uint8_t *pack_header(uint8_t *chunk)
 
 void acid_static_init(void)
 {
-    EmitterDataList.prev = &EmitterDataList;
-    EmitterDataList.next = &EmitterDataList;
+    bnode32_init_head(&EmitterDataList);
     acid_system_construct(&FrameEffects);
     acid_system_construct(&WorldEffects);
 }
@@ -225,42 +224,44 @@ void afx_track_unloader(void)
 
 void afx_update_textures(void)
 {
-    bNode *n;
+    bNode32 *n;
 
-    for (n = EmitterDataList.next; n != &EmitterDataList; n = n->next) {
+    bnode32_ensure(&EmitterDataList);
+    for (n = bnode32_next(&EmitterDataList); n != &EmitterDataList; n = bnode32_next(n)) {
         AcidEmitterData *d = (AcidEmitterData *)n;
 #ifdef NFSHP2_R36S
         // ResourceFile can free the old texture pack before post-load fixup.
         // Resolve the hash against the surviving packs without touching it.
-        d->Texture = GetTextureInfo(d->TextureNameHash, 0, 0);
+        d->Texture = p32_of(GetTextureInfo(d->TextureNameHash, 0, 0));
 #else
-        TextureInfo *t = (TextureInfo *)d->Texture;
+        TextureInfo *t = (TextureInfo *)p32_ptr(d->Texture);
 
         if (t == NULL || t->NameHash != d->TextureNameHash)
-            d->Texture = GetTextureInfo(d->TextureNameHash, 0, 0);
+            d->Texture = p32_of(GetTextureInfo(d->TextureNameHash, 0, 0));
 #endif
     }
 }
 
 void afx_add_emitter_data(AcidEmitterData *d)
 {
-    add_tail(&EmitterDataList, &d->Node);
+    bnode32_add_tail(&EmitterDataList, &d->Node);
 }
 
 void afx_remove_emitter_data(AcidEmitterData *d)
 {
-    unlink_node(&d->Node);
+    bnode32_remove(&d->Node);
 }
 
 AcidEmitterData *afx_get_emitter_data(uint32_t name_hash, uint32_t group_hash,
                                       AcidEmitterData *after)
 {
-    bNode *n;
+    bNode32 *n;
 
     if (name_hash == 0 && group_hash == 0)
         return NULL;
-    n = after != NULL ? after->Node.next : EmitterDataList.next;
-    for (; n != &EmitterDataList; n = n->next) {
+    bnode32_ensure(&EmitterDataList);
+    n = after != NULL ? bnode32_next(&after->Node) : bnode32_next(&EmitterDataList);
+    for (; n != &EmitterDataList; n = bnode32_next(n)) {
         AcidEmitterData *d = (AcidEmitterData *)n;
 
         if (name_hash == 0) {
@@ -280,15 +281,16 @@ AcidEmitterData *afx_get_emitter_data(uint32_t name_hash, uint32_t group_hash,
 AcidEmitter *afx_get_emitter(uint32_t name_hash, uint32_t group_hash,
                              AcidEmitter *after)
 {
-    bNode *list = &WorldEffects.AutoEmitterList;
-    bNode *n;
+    bNode32 *list = &WorldEffects.AutoEmitterList;
+    bNode32 *n;
 
     if (name_hash == 0 && group_hash == 0)
         return NULL;
-    n = after != NULL ? after->Node.next : list->next;
-    for (; n != list; n = n->next) {
+    bnode32_ensure(list);
+    n = after != NULL ? bnode32_next(&after->Node) : bnode32_next(list);
+    for (; n != list; n = bnode32_next(n)) {
         AcidEmitter *e = (AcidEmitter *)n;
-        AcidEmitterData *d = e->EmitterData;
+        AcidEmitterData *d = acid_emitter_data(e);
 
         if (name_hash != 0) {
             if (group_hash == 0) {
@@ -317,12 +319,12 @@ AcidEmitter *afx_copy_emitter(const AcidEmitter *src)
     e->NameHash = bchunk_hash(src->Name);
     b_strncpy(e->Name, src->Name, 63);
     e->Name[63] = '\0';
-    acid_emitter_set_emitter_data(e, src->EmitterData);
+    acid_emitter_set_emitter_data(e, acid_emitter_data(src));
     e->LocalWorld = src->LocalWorld;
     return e;
 }
 
-void afx_get_emitters(bNode *list, uint32_t group_hash)
+void afx_get_emitters(bNode32 *list, uint32_t group_hash)
 {
     AcidEmitter *e = NULL;
 
@@ -330,16 +332,17 @@ void afx_get_emitters(bNode *list, uint32_t group_hash)
         AcidEmitter *c = afx_copy_emitter(e);
 
         if (c != NULL)
-            add_tail(list, &c->Node);
+            bnode32_add_tail(list, &c->Node);
     }
 }
 
-void afx_delete_emitters(bNode *list)
+void afx_delete_emitters(bNode32 *list)
 {
-    while (list->next != list) {
-        bNode *n = list->next;
+    bnode32_ensure(list);
+    while (!bnode32_empty(list)) {
+        bNode32 *n = bnode32_next(list);
 
-        unlink_node(n);
+        bnode32_remove(n);
         acid_emitter_delete((AcidEmitter *)n, 3);
     }
 }
@@ -348,7 +351,7 @@ int32_t acid_emitter_set_emitter_data(AcidEmitter *e, AcidEmitterData *d)
 {
     if (d == NULL)
         return 0;
-    e->EmitterData = d;
+    e->EmitterData = p32_of(d);
     return 1;
 }
 
@@ -385,8 +388,7 @@ void acid_system_construct(AcidEffectSystem *s)
 {
     s->ActiveGroupList.next = &s->ActiveGroupList;
     s->ActiveGroupList.prev = &s->ActiveGroupList;
-    s->AutoEmitterList.next = &s->AutoEmitterList;
-    s->AutoEmitterList.prev = &s->AutoEmitterList;
+    bnode32_init_head(&s->AutoEmitterList);
     s->CurrentEmitter = NULL;
     s->SelectEmitterIndex = 0;
     s->DebugStats = 0;
@@ -413,11 +415,11 @@ void acid_system_add_auto_emitter(AcidEffectSystem *s, AcidEmitter *e)
         e->RandomSeed = (uint32_t)ee_trunc_w(acid_unit(AcidRandomSeed)
                                              * 2147483648.0f);
     }
-    if (e->EmitterData == NULL || e->State == ACID_DISABLED) {
+    if (e->EmitterData == 0 || e->State == ACID_DISABLED) {
         e->State = ACID_DISABLED;
-        add_tail(&s->AutoEmitterList, &e->Node);
+        bnode32_add_tail(&s->AutoEmitterList, &e->Node);
     } else if ((uint32_t)e->State < 2) {
-        const AcidEmitterData *d = e->EmitterData;
+        const AcidEmitterData *d = acid_emitter_data(e);
         float cycle, var;
 
         if (e->State != ACID_OFF) {
@@ -434,20 +436,20 @@ void acid_system_add_auto_emitter(AcidEffectSystem *s, AcidEmitter *e)
             cycle = cycle - w;
             cycle = cycle + acid_unit(e->RandomSeed) * w;
         }
-        add_head(&s->AutoEmitterList, &e->Node);
+        bnode32_add_head(&s->AutoEmitterList, &e->Node);
         e->RemainingCycleTime = cycle;
         e->EmissionCountdown = 0.0f;
     } else {
         if (e->State != ACID_LIBRARY)
             e->State = ACID_DISABLED;
-        add_tail(&s->AutoEmitterList, &e->Node);
+        bnode32_add_tail(&s->AutoEmitterList, &e->Node);
     }
     s->NumAutoEmitters++;
 }
 
 void acid_system_remove_auto_emitter(AcidEffectSystem *s, AcidEmitter *e)
 {
-    unlink_node(&e->Node);
+    bnode32_remove(&e->Node);
     s->NumAutoEmitters--;
 }
 
@@ -496,7 +498,7 @@ void acid_system_update_interest_points(AcidEffectSystem *s)
 void acid_system_trigger_emitter(AcidEffectSystem *s, AcidEmitter *e,
                                  float time_step, void *car)
 {
-    const AcidEmitterData *d = e->EmitterData;
+    const AcidEmitterData *d = acid_emitter_data(e);
     AcidActiveGroup *g;
     float ets, ec;
     int close_enough = 0, i;
@@ -532,7 +534,7 @@ void acid_system_trigger_emitter(AcidEffectSystem *s, AcidEmitter *e,
     }
     ec = e->EmissionCountdown;
     if (ec < ets) {
-        g = e->LastActiveGroup;
+        g = (AcidActiveGroup *)p32_ptr(e->LastActiveGroup);
         if ((g == NULL || g->Emitter != e || g->pCar != car)
             && !bIsSlotPoolFull(AcidActiveGroupSlotPool)) {
             g = (AcidActiveGroup *)bSlotMalloc(AcidActiveGroupSlotPool);
@@ -540,9 +542,9 @@ void acid_system_trigger_emitter(AcidEffectSystem *s, AcidEmitter *e,
             g->ParticleList.prev = &g->ParticleList;
             g->pCar = car;
             add_tail(&s->ActiveGroupList, &g->Node);
-            g->EmitterData = e->EmitterData;
+            g->EmitterData = acid_emitter_data(e);
             g->Emitter = e;
-            e->LastActiveGroup = g;
+            e->LastActiveGroup = p32_of(g);
         }
         if (g != NULL) {
             bMatrix4 local_world = e->LocalWorld;
@@ -700,14 +702,17 @@ void acid_system_do_time_step(AcidEffectSystem *s, float dt)
     int32_t lifestep = ee_trunc_w(dt * 1024.0f);
     int32_t found = 0;
     bNode *n, *next;
+    bNode32 *n32, *next32;
 
     acid_system_update_interest_points(s);
-    for (n = s->AutoEmitterList.next; n != &s->AutoEmitterList; n = next) {
-        AcidEmitter *e = (AcidEmitter *)n;
+    bnode32_ensure(&s->AutoEmitterList);
+    for (n32 = bnode32_next(&s->AutoEmitterList); n32 != &s->AutoEmitterList;
+         n32 = next32) {
+        AcidEmitter *e = (AcidEmitter *)n32;
         int32_t st = e->State;
         float rct;
 
-        next = n->next;
+        next32 = bnode32_next(n32);
         if (st == ACID_ON)
             acid_system_trigger_emitter(s, e, dt, NULL);
         else if (st != ACID_OFF)
@@ -718,7 +723,7 @@ void acid_system_do_time_step(AcidEffectSystem *s, float dt)
             if (!(rct <= 0.0f)) {
                 e->RemainingCycleTime = rct;
             } else {
-                const AcidEmitterData *d = e->EmitterData;
+                const AcidEmitterData *d = acid_emitter_data(e);
                 float cycle, var;
 
                 if (st == ACID_OFF) {
@@ -751,8 +756,10 @@ void acid_system_do_time_step(AcidEffectSystem *s, float dt)
         bMatrix4 ctrl;
 
         memset(&ctrl, 0, sizeof ctrl);
-        for (n = EmitterDataList.next; n != &EmitterDataList; n = n->next) {
-            AcidEmitterData *d = (AcidEmitterData *)n;
+        bnode32_ensure(&EmitterDataList);
+        for (n32 = bnode32_next(&EmitterDataList); n32 != &EmitterDataList;
+             n32 = bnode32_next(n32)) {
+            AcidEmitterData *d = (AcidEmitterData *)n32;
             float k0 = d->KeyPositions.x * 0.33333334f;     // gp-32096
             float k1 = d->KeyPositions.y * 0.33333334f;
             float k2 = d->KeyPositions.z * 0.33333334f;
@@ -972,7 +979,7 @@ void acid_system_render_effects(AcidEffectSystem *s, struct eView *view)
             }
         }
         inv_life = 1.0f / d->Life;
-        tex = d->Texture;
+        tex = p32_ptr(d->Texture);
         if (tex == NULL)
             continue;
         if (only != NULL && g->Emitter != only)

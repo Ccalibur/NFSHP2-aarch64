@@ -95,13 +95,13 @@ void evertexanimator_delete(eVertexAnimator *va, int32_t flags)
 void esolid_fix_strip_entry_table(eSolid *s, uint8_t *data, int32_t size,
                                   uint8_t *base)
 {
-    eStripEntry *e = (eStripEntry *)s->StripEntryTable;
+    eStripEntry *e = (eStripEntry *)p32_ptr(s->StripEntryTable);
     int n = s->NumStrips;
 
     (void)size;
     for (; n > 0; n--, e++)
-        e->Data = (uint8_t *)((uintptr_t)e->Data + (uintptr_t)data
-                              - (uintptr_t)base);
+        e->Data = p32_of((uint8_t *)((uintptr_t)e->Data + (uintptr_t)data
+                                     - (uintptr_t)base));
 }
 
 void esolid_fix_texture_table(eSolid *s)
@@ -109,19 +109,19 @@ void esolid_fix_texture_table(eSolid *s)
     int i;
 
     for (i = 0; i < s->NumTextureTableEntries; i++) {
-        eTextureTable *t = (eTextureTable *)s->pTextureTable + i;
+        eTextureTable *t = (eTextureTable *)p32_ptr(s->pTextureTable) + i;
 
-        t->pTextureInfo = get_texture_info(t->NameHash, 1, 0);
+        t->pTextureInfo = p32_of(get_texture_info(t->NameHash, 1, 0));
     }
 }
 
 void esolid_fix_light_material_table(eSolid *s)
 {
-    eLightMaterialEntry *e = (eLightMaterialEntry *)s->LightMaterialTable;
+    eLightMaterialEntry *e = (eLightMaterialEntry *)p32_ptr(s->LightMaterialTable);
     int n = s->NumLightMaterials;
 
     for (; n > 0; n--, e++)
-        e->LightMaterial = get_light_material(e->NameHash);
+        e->LightMaterial = p32_of(get_light_material(e->NameHash));
 }
 
 // One container's children, in the order they come. `s` is the eSolid
@@ -141,28 +141,28 @@ static eSolid *load_children(uint8_t *c)
         if (type == SOLID_ID) {
             s = (eSolid *)p;
         } else if (type == STRIP_ENTRIES_ID) {
-            s->StripEntryTable = p;
+            s->StripEntryTable = p32_of(p);
         } else if (type == TEXTURE_TABLE_ID) {
-            s->pTextureTable = payload;
+            s->pTextureTable = p32_of(payload);
             s->NumTextureTableEntries =
                 (int16_t)(size / sizeof(eTextureTable));
         } else if (type == LIGHT_MATERIALS_ID) {
-            s->LightMaterialTable = p;
+            s->LightMaterialTable = p32_of(p);
         } else if (type == STRIP_DATA_ID) {
             uint32_t n = size - (uint32_t)(p - payload);
 
-            s->StripEntryDataStart = p;
+            s->StripEntryDataStart = p32_of(p);
             s->SizeofStripEntryData = n;
             esolid_fix_strip_entry_table(s, p, (int32_t)n, NULL);
         } else if (type == ANIMATION_TREE_ID) {
-            s->pAnimationTreeNodes = p;
+            s->pAnimationTreeNodes = p32_of(p);
             s->AnimationTreeNumNodes = (int32_t)(
                 (size - (uint32_t)(p - payload)) / EANIMATIONTREENODE_SIZE);
         } else if (type == RIGID_ANIMATION_ID) {
-            s->pRigidAnimation = p;
+            s->pRigidAnimation = p32_of(p);
         } else if (type == LABELLED_FRAMES_ID) {
-            ((eRigidAnimation *)(void *)s->pRigidAnimation)->pLabelledFrames =
-                payload;
+            ((eRigidAnimation *)p32_ptr(s->pRigidAnimation))->pLabelledFrames =
+                p32_of(payload);
         }
     }
     return s;
@@ -188,7 +188,6 @@ int loader_solid_list(uint8_t *chunk)
     for (; c < end; c = next_chunk(c)) {
         eSolid *s = load_children(c);
         eSolid *e;
-        bNode *last;
 
         esolid_fix_texture_table(s);
         esolid_fix_light_material_table(s);
@@ -206,12 +205,12 @@ int loader_solid_list(uint8_t *chunk)
                     (eVertexAnimator *)bSlotOMalloc(eVertexAnimatorSlotPool);
 
                 va->NumSolids = 0;
-                s->pVertexAnimator = va;
+                s->pVertexAnimator = p32_of(va);
                 va->NumSolids = 1;
                 va->FrameRate = 30;
                 va->SolidTable[0] = s;
             } else {
-                eVertexAnimator *va = (eVertexAnimator *)e->pVertexAnimator;
+                eVertexAnimator *va = (eVertexAnimator *)p32_ptr(e->pVertexAnimator);
 
                 if (va->NumSolids < EVERTEXANIMATOR_MAX_SOLIDS) {
                     va->SolidTable[va->NumSolids] = s;
@@ -228,11 +227,7 @@ int loader_solid_list(uint8_t *chunk)
             }
         }
         eDirtySolids = 1;
-        last = SolidList.prev;
-        last->next = &s->Node;
-        SolidList.prev = &s->Node;
-        s->Node.next = &SolidList;
-        s->Node.prev = last;
+        bnode32_add_tail(&SolidList, &s->Node);
     }
     return 1;
 }
@@ -256,16 +251,15 @@ int unloader_solid_list(uint8_t *chunk)
         // container the image returns from.
         if (g != next_chunk(c) && bchunk_u32(g) == SOLID_ID) {
             eSolid *s = (eSolid *)align16(g + 8);
-            eVertexAnimator *va = (eVertexAnimator *)s->pVertexAnimator;
+            eVertexAnimator *va = (eVertexAnimator *)p32_ptr(s->pVertexAnimator);
 
-            s->Node.prev->next = s->Node.next;
-            s->Node.next->prev = s->Node.prev;
+            bnode32_remove(&s->Node);
             if (va != NULL) {
                 int n = va->NumSolids;
                 int i;
 
                 for (i = 0; i < n; i++)
-                    va->SolidTable[i]->pVertexAnimator = NULL;
+                    va->SolidTable[i]->pVertexAnimator = 0;
                 va->NumSolids = 0;
                 evertexanimator_delete(va, 3);
             }
@@ -286,8 +280,8 @@ void esolid_change_name(eSolid *s, const char *name)
 
 void esolid_set_environment_mapping(eSolid *s, uint32_t hash, int32_t on)
 {
-    eStripEntry *e = (eStripEntry *)s->StripEntryTable;
-    const eTextureTable *table = (const eTextureTable *)s->pTextureTable;
+    eStripEntry *e = (eStripEntry *)p32_ptr(s->StripEntryTable);
+    const eTextureTable *table = (const eTextureTable *)p32_ptr(s->pTextureTable);
     int i;
 
     for (i = 0; i < s->NumStrips; i++, e++) {
@@ -305,7 +299,6 @@ void eduplicate_solid(const char *from, const char *to)
 {
     eSolid *src = (eSolid *)eFindSolid(bchunk_hash(from));
     eSolid *s;
-    bNode *last;
     uint8_t *data;
     eStripEntry *table;
 
@@ -313,51 +306,47 @@ void eduplicate_solid(const char *from, const char *to)
         return;
     s = (eSolid *)bMalloc((int)sizeof(eSolid), "DuplicatedSolid", 0, 16);
     *s = *src;
-    last = SolidList.prev;
-    last->next = &s->Node;
-    SolidList.prev = &s->Node;
-    s->Node.prev = last;
-    s->Node.next = &SolidList;
+    bnode32_add_tail(&SolidList, &s->Node);
 
     data = (uint8_t *)bMalloc((int)src->SizeofStripEntryData,
                               "DuplicatedStripEntryData", 0, 16);
-    memcpy(data, src->StripEntryDataStart, src->SizeofStripEntryData);
-    s->StripEntryDataStart = data;
+    memcpy(data, p32_ptr(src->StripEntryDataStart), src->SizeofStripEntryData);
+    s->StripEntryDataStart = p32_of(data);
     MemoryUsedByDuplicatedSolids += (int32_t)src->SizeofStripEntryData;
 
     table = (eStripEntry *)bMalloc(src->NumStrips * (int)sizeof(eStripEntry),
                                    "DuplicatedStripEntryTable", 0, 16);
-    memcpy(table, src->StripEntryTable,
+    memcpy(table, p32_ptr(src->StripEntryTable),
            (size_t)src->NumStrips * sizeof(eStripEntry));
-    s->StripEntryTable = table;
+    s->StripEntryTable = p32_of(table);
     MemoryUsedByDuplicatedSolids += src->NumStrips * 64;
 
     esolid_fix_strip_entry_table(s, data, (int32_t)src->SizeofStripEntryData,
-                                 (uint8_t *)src->StripEntryDataStart);
+                                 (uint8_t *)p32_ptr(src->StripEntryDataStart));
     s->Flags |= SOLID_DUPLICATED;
     esolid_change_name(s, to);
 }
 
 void edelete_all_duplicated_solids(void)
 {
-    bNode *n, *next;
+    bNode32 *n, *next;
 
-    for (n = SolidList.next; n != &SolidList; n = next) {
+    bnode32_ensure(&SolidList);
+    for (n = bnode32_next(&SolidList); n != &SolidList; n = next) {
         eSolid *s = (eSolid *)(void *)n;
 
-        next = n->next;
+        next = bnode32_next(n);
         if (!(s->Flags & SOLID_DUPLICATED))
             continue;
-        if (s->StripEntryDataStart != NULL)
-            bFree(s->StripEntryDataStart);
+        if (s->StripEntryDataStart != 0)
+            bFree(p32_ptr(s->StripEntryDataStart));
         MemoryUsedByDuplicatedSolids -= (int32_t)s->SizeofStripEntryData;
-        s->StripEntryDataStart = NULL;
-        if (s->StripEntryTable != NULL)
-            bFree(s->StripEntryTable);
+        s->StripEntryDataStart = 0;
+        if (s->StripEntryTable != 0)
+            bFree(p32_ptr(s->StripEntryTable));
         MemoryUsedByDuplicatedSolids -= s->NumStrips * 64;
-        s->StripEntryTable = NULL;
-        n->prev->next = n->next;
-        n->next->prev = n->prev;
+        s->StripEntryTable = 0;
+        bnode32_remove(n);
         // ~eSolid with 3 is ~bNode's delete.
         bFree(s);
     }
@@ -369,9 +358,11 @@ void efix_up_tables(void)
         return;
     if (eDirtySolids || eDirtyTextures) {
         if (eDirtyTextures) {
-            bNode *n;
+            bNode32 *n;
 
-            for (n = SolidList.next; n != &SolidList; n = n->next) {
+            bnode32_ensure(&SolidList);
+            for (n = bnode32_next(&SolidList); n != &SolidList;
+                 n = bnode32_next(n)) {
                 eSolid *s = (eSolid *)(void *)n;
 
                 esolid_fix_texture_table(s);
@@ -416,7 +407,7 @@ void efix_falloff_ramp(void)
         return;
     // A loop of (int16_t)Width passes of four nops comes here, and does
     // nothing.
-    pal = (uint32_t *)(void *)t->PaletteData;
+    pal = (uint32_t *)p32_ptr(t->PaletteData);
     n = t->PaletteSize >> 2;
     if (pal == NULL || n <= 0)
         return;

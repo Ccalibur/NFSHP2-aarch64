@@ -171,7 +171,7 @@ void event_tree_set_race(EventTree *tree, RaceParameters *rp, EventInfo *e)
 
         // CarTypeInfo::GetShortName (0x00187eb8), the full name's id.
         copy_name(ev->sRewardName,
-                  translate_string(translate(ct->pCarSpecs->FullName)));
+                  translate_string(translate(cartypeinfo_specs(ct)->FullName)));
     } else if (r->nType == REWARD_TRACK) {
         const TrackInfo *ti = track_get_info(r->nValue1);
 

@@ -25,14 +25,14 @@ eRigidAnimation *emodel_get_rigid_animation(const eModel *m)
 
     if (s == NULL)
         return NULL;
-    return (eRigidAnimation *)(void *)s->pRigidAnimation;
+    return (eRigidAnimation *)p32_ptr(s->pRigidAnimation);
 }
 
 // NumFrames and FrameRateScale are loaded signed (lh, lb).
 static int32_t animation_length(const eModel *m)
 {
-    const eRigidAnimation *a = (const eRigidAnimation *)(const void *)
-        ((const eSolid *)m->Solid)->pRigidAnimation;
+    const eRigidAnimation *a = (const eRigidAnimation *)
+        p32_ptr(((const eSolid *)m->Solid)->pRigidAnimation);
 
     return (int32_t)(int16_t)a->NumFrames * (int32_t)(int8_t)a->FrameRateScale;
 }
@@ -81,8 +81,8 @@ bMatrix4 *emodel_setup_rigid_animation(eModel *m, bMatrix4 *matrix)
     if (out == NULL)
         return matrix;
     erigidanimation_get_matrix_at_time(
-        (const eRigidAnimation *)(const void *)
-            ((const eSolid *)m->Solid)->pRigidAnimation, out, t);
+        (const eRigidAnimation *)
+            p32_ptr(((const eSolid *)m->Solid)->pRigidAnimation), out, t);
     bMulMatrix(out, matrix, out);
     return out;
 }
@@ -91,7 +91,7 @@ bMatrix4 *emodel_setup_rigid_animation(eModel *m, bMatrix4 *matrix)
 void emodel_setup_vertex_animation(eModel *m)
 {
     const eVertexAnimator *va = (const eVertexAnimator *)
-        ((const eSolid *)m->Solid)->pVertexAnimator;
+        p32_ptr(((const eSolid *)m->Solid)->pVertexAnimator);
     uint32_t start = (uint16_t)m->RigidAnimationStartTime & 0x3fffu;
     int32_t  t = (int32_t)(((uint32_t)WorldTimeFrames - start)
                            * (uint32_t)va->FrameRate) / 60;
@@ -106,9 +106,9 @@ bMatrix4 *emodel_setup_animation(eModel *m, bMatrix4 *matrix)
 
     if (s == NULL)
         return matrix;
-    if (s->pRigidAnimation != NULL && (uint16_t)m->RigidAnimationStartTime != 0)
+    if (s->pRigidAnimation != 0 && (uint16_t)m->RigidAnimationStartTime != 0)
         matrix = emodel_setup_rigid_animation(m, matrix);
-    if (((const eSolid *)m->Solid)->pVertexAnimator != NULL)
+    if (((const eSolid *)m->Solid)->pVertexAnimator != 0)
         emodel_setup_vertex_animation(m);
     return matrix;
 }

@@ -559,7 +559,7 @@ static void render_hull_shadow(CarRenderInfo *ri, const bVector3 *position,
                                int32_t body_lod)
 {
     const VCPolyhedron *poly = colbody->Dynamic.Body.pPoly;
-    const VCVertex *v = poly->pVertices;
+    const VCVertex *v = vc_poly_vertices(poly);
     int32_t count = poly->NumVertices;
     int32_t i, n, seg, first, a;
     float k, alpha, s;
@@ -942,8 +942,10 @@ static void render_light_flares(CarRenderInfo *ri, eView *view,
     if (broken & 8)
         rr = 0.0f;
 
-    for (n = ri->LightFlareList.next; n != &ri->LightFlareList; n = n->next) {
-        eLightFlare *flare = (eLightFlare *)n;
+    bnode32_ensure(&ri->LightFlareList);
+    for (bNode32 *n32 = bnode32_next(&ri->LightFlareList);
+         n32 != &ri->LightFlareList; n32 = bnode32_next(n32)) {
+        eLightFlare *flare = (eLightFlare *)n32;
         float f = 0.0f;
 
         switch (flare->NameHash) {
@@ -1392,7 +1394,7 @@ void carrenderinfo_render(CarRenderInfo *ri, eView *view,
             eSolid *solid = w->Solid;
             bMatrix4 *m;
 
-            if (solid == NULL || solid->pRigidAnimation == NULL)
+            if (solid == NULL || solid->pRigidAnimation == 0)
                 continue;
             w->RigidAnimationStartTime =
                 (int16_t)((car->WiperOnTime & 0x3fff) | 0xc000);

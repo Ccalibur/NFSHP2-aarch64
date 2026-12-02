@@ -10,20 +10,13 @@
 #include "eefpu.h"
 #include "realtime.h"
 
-bNode WeatherRegionLists[WEATHER_NUM_TYPES] = {
-    { &WeatherRegionLists[0], &WeatherRegionLists[0] },
-    { &WeatherRegionLists[1], &WeatherRegionLists[1] },
-    { &WeatherRegionLists[2], &WeatherRegionLists[2] },
-    { &WeatherRegionLists[3], &WeatherRegionLists[3] },
-};
-bNode WeatherRegionInactiveList = {
-    &WeatherRegionInactiveList, &WeatherRegionInactiveList
-};
+bNode32 WeatherRegionLists[WEATHER_NUM_TYPES];
+bNode32 WeatherRegionInactiveList;
 
-bNode *WeatherRainList = &WeatherRegionLists[WEATHER_RAIN];
-bNode *WeatherFogList  = &WeatherRegionLists[WEATHER_FOG];
-bNode *WeatherSnowList = &WeatherRegionLists[WEATHER_SNOW];
-bNode *WeatherWindList = &WeatherRegionLists[WEATHER_WIND];
+bNode32 *WeatherRainList = &WeatherRegionLists[WEATHER_RAIN];
+bNode32 *WeatherFogList  = &WeatherRegionLists[WEATHER_FOG];
+bNode32 *WeatherSnowList = &WeatherRegionLists[WEATHER_SNOW];
+bNode32 *WeatherWindList = &WeatherRegionLists[WEATHER_WIND];
 
 int32_t WeatherUseTweakerValues;
 float   WeatherFog;
@@ -48,55 +41,38 @@ void WeatherManClose(void)
 
 // ------------------------------------------------------------ the lists
 
-static void add_tail(bNode *list, bNode *n)
-{
-    bNode *tail = list->prev;
-
-    tail->next = n;
-    list->prev = n;
-    n->next    = list;
-    n->prev    = tail;
-}
-
 void WeatherAddRegion(WeatherRegion *r)
 {
     if ((uint32_t)r->Type < WEATHER_NUM_TYPES) {
-        add_tail(&WeatherRegionLists[r->Type], &r->Node);
+        bnode32_add_tail(&WeatherRegionLists[r->Type], &r->Node);
     } else {
-        r->Node.next = &r->Node;
-        r->Node.prev = &r->Node;
+        bnode32_init_head(&r->Node);
     }
 }
 
 void WeatherRemoveRegion(WeatherRegion *r)
 {
-    bNode *prev = r->Node.prev;
-    bNode *next = r->Node.next;
-
-    prev->next = next;
-    next->prev = prev;
+    bnode32_remove(&r->Node);
 }
 
 void WeatherSetRegionState(WeatherRegion *r, int32_t state)
 {
-    bNode *next = r->Node.next;
-    bNode *prev = r->Node.prev;
-
-    prev->next = next;
-    next->prev = prev;
-    add_tail(state ? &WeatherRegionLists[r->Type]
-                   : &WeatherRegionInactiveList, &r->Node);
+    bnode32_remove(&r->Node);
+    bnode32_add_tail(state ? &WeatherRegionLists[r->Type]
+                           : &WeatherRegionInactiveList, &r->Node);
 }
 
 // The regions of the group on one list, each moved by SetRegionState. The
 // next region is read before the move.
-static void set_list_state(bNode *list, uint32_t group_hash, int32_t state)
+static void set_list_state(bNode32 *list, uint32_t group_hash, int32_t state)
 {
-    bNode *n = list->next;
+    bNode32 *n;
 
+    bnode32_ensure(list);
+    n = bnode32_next(list);
     while (n != list) {
         WeatherRegion *r    = (WeatherRegion *)n;
-        bNode         *next = n->next;
+        bNode32       *next = bnode32_next(n);
 
         if (group_hash == 0 || r->GroupNameHash == group_hash) {
             WeatherSetRegionState(r, state);
@@ -229,8 +205,8 @@ void WeatherManQuery(WeatherQuery *q, const bVector3 *pos)
     memset(q, 0, sizeof *q);
 
     for (type = 0; type < WEATHER_NUM_TYPES; type++) {
-        bNode         *list    = &WeatherRegionLists[type];
-        bNode         *n       = list->next;
+        bNode32       *list    = &WeatherRegionLists[type];
+        bNode32       *n;
         WeatherRegion *root    = NULL;
         float          nearest = WEATHER_FAR;
         WeatherRegion *hit[3]  = { NULL, NULL, NULL };
@@ -238,6 +214,8 @@ void WeatherManQuery(WeatherQuery *q, const bVector3 *pos)
         int            hits    = 0;
         float          sum, root_scale, hit_scale, value;
 
+        bnode32_ensure(list);
+        n = bnode32_next(list);
         while (n != list) {
             WeatherRegion *r  = (WeatherRegion *)n;
             float          r2 = r->Radius * r->Radius;
@@ -264,7 +242,7 @@ void WeatherManQuery(WeatherQuery *q, const bVector3 *pos)
                     }
                 }
             }
-            n = n->next;
+            n = bnode32_next(n);
             if (hits >= 3) {
                 break;
             }

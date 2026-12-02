@@ -231,7 +231,7 @@ extern int32_t EnvPassAlphaFix;
 // gp-25712) holds every eSolid loaded, by the bNode at its start, and is
 // what eFindSolid walks; ModelList (0x00322788, gp-25704) every eModel that
 // eModel::Init was given a name. emodel.h has both users.
-extern bNode SolidList;
+extern bNode32 SolidList;
 extern bNode ModelList;
 
 // The current view, gp-25436: eGetCurrentView (0x00107208),

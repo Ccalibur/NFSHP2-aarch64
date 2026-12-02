@@ -11,10 +11,8 @@
 
 BSlotPool           *EventSlotPool;
 BSlotPool           *EventHandlerSlotPool;
-bNode                EmptyEventTriggerPackList = { &EmptyEventTriggerPackList,
-                                                   &EmptyEventTriggerPackList };
-bNode                EventTriggerPackList = { &EventTriggerPackList,
-                                              &EventTriggerPackList };
+bNode32              EmptyEventTriggerPackList;
+bNode32              EventTriggerPackList;
 bNode                EventHandlerList = { &EventHandlerList,
                                           &EventHandlerList };
 bNode                MasterEventQueue = { &MasterEventQueue,
@@ -85,8 +83,8 @@ int loader_event_manager(uint8_t *c)
             if (pack != NULL) {
                 vAABBTree *tree = (vAABBTree *)align16(g);
 
-                pack->EventTree = tree;
-                tree->NodeArray = (vAABB *)(tree + 1);
+                pack->EventTree = p32_of(tree);
+                tree->NodeArray = p32_of(tree + 1);
             }
         } else if (type == EVENT_PACK_HEADER_ID) {
             pack = (EventTriggerPack *)align16(g);
@@ -94,15 +92,15 @@ int loader_event_manager(uint8_t *c)
                 return 1;
         } else if (type == EVENT_TRIGGERS_ID) {
             if (pack != NULL)
-                pack->EventTriggerArray = (EventTrigger *)align16(g);
+                pack->EventTriggerArray = p32_of(align16(g));
         }
     }
     if (pack != NULL) {
-        if (pack->NumEventTriggers != 0 && pack->EventTree != NULL
-            && pack->EventTriggerArray != NULL)
-            add_tail(&EventTriggerPackList, &pack->Node);
+        if (pack->NumEventTriggers != 0 && pack->EventTree != 0
+            && pack->EventTriggerArray != 0)
+            bnode32_add_tail(&EventTriggerPackList, &pack->Node);
         else
-            add_tail(&EmptyEventTriggerPackList, &pack->Node);
+            bnode32_add_tail(&EmptyEventTriggerPackList, &pack->Node);
     }
     return 1;
 }
@@ -117,7 +115,7 @@ int unloader_event_manager(uint8_t *c)
         EventTriggerPack *pack = (EventTriggerPack *)align16(g);
 
         if (pack->Version == 1)
-            unlink_node(&pack->Node);
+            bnode32_remove(&pack->Node);
     }
     return 1;
 }
@@ -257,21 +255,23 @@ emEvent **em_trigger_events(const bVector3 *p)
     emEvent **out = TriggerEventArray;
     emEvent **limit = &TriggerEventArray[EM_MAX_TRIGGERED_EVENTS];
     float     x = p->x, y = p->y, z = p->z;
-    bNode    *n;
+    bNode32  *n;
 
-    for (n = EventTriggerPackList.next;
-         n != &EventTriggerPackList && out < limit; n = n->next) {
+    bnode32_ensure(&EventTriggerPackList);
+    for (n = bnode32_next(&EventTriggerPackList);
+         n != &EventTriggerPackList && out < limit; n = bnode32_next(n)) {
         EventTriggerPack *pack = (EventTriggerPack *)n;
-        vAABB            *leaf = vaabbtree_query_leaf(pack->EventTree,
-                                                      x, y, z);
+        vAABB            *leaf = vaabbtree_query_leaf(
+            (vAABBTree *)p32_ptr(pack->EventTree), x, y, z);
+        const EventTrigger *triggers =
+            (const EventTrigger *)p32_ptr(pack->EventTriggerArray);
         int32_t           count, i;
 
         if (leaf == NULL)
             continue;
         count = -leaf->NumChildren;
         for (i = 0; i < count && out < limit; i++) {
-            const EventTrigger *t =
-                &pack->EventTriggerArray[leaf->ChildrenIndicies[i]];
+            const EventTrigger *t = &triggers[leaf->ChildrenIndicies[i]];
             float dx = fabsf(x - t->PositionX);
             float dy = fabsf(y - t->PositionY);
             float dz = fabsf(z - t->PositionZ);

@@ -217,7 +217,7 @@ static WorldFallContact *fall_contact_begin(CollisionBody *fb, Contact *c,
     e->normalZ = 0.0f;
     e->side = 0.0f;
     if (other->Type == TRACK_POLYGON_COLLISION_BODY) {
-        const VCPlane *pl = &other->pPoly->pFaces->Plane;
+        const VCPlane *pl = &vc_poly_faces(other->pPoly)->Plane;
         const bVector3 *p = fall_position(fb);
 
         e->normalZ = pl->CompressedNormal[2];

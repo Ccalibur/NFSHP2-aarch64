@@ -278,7 +278,7 @@ static int isHP(int32_t type)
 // GetTranslatedString. pCarSpecs is never NULL on the disc; 0 if it were.
 static int32_t specFullName(const CarTypeInfo* c)
 {
-    return c->pCarSpecs ? c->pCarSpecs->FullName : 0;
+    return c->pCarSpecs ? cartypeinfo_specs(c)->FullName : 0;
 }
 
 static const char* fullName(const BCarSelHooks* h, int32_t type)
@@ -855,7 +855,9 @@ static void updateLighting(CarSelector* c)
     const TextureInfo* ti     = GetTextureInfo(c->swatchColour[i], 1, 0);
 
     if (!covered(c, car) && ti && ti->ImageData && ti->PaletteData) {
-        const uint8_t* col = ti->PaletteData + 4 * ti->ImageData[3];
+        const uint8_t* img = (const uint8_t*)p32_ptr(ti->ImageData);
+        const uint8_t* pal = (const uint8_t*)p32_ptr(ti->PaletteData);
+        const uint8_t* col = pal + 4 * img[3];
         bright = 1.0f - ((float)col[0] * LUM_R + (float)col[1] * LUM_G
                          + (float)col[2] * LUM_B) * LUM_SCALE;
         bright *= bright;
@@ -971,18 +973,18 @@ static void updateInfoBar(CarSelector* c)
         for (i = 0; i < 8; i++)
             flailer_set_visibility(c->screen, kInfo[i], 1);
         if (ct->pCarSpecs) {
-            if (units == 1) speed = ct->pCarSpecs->TopSpeedKph;
-            else if (units == 0) speed = ct->pCarSpecs->TopSpeedMph;
+            if (units == 1) speed = cartypeinfo_specs(ct)->TopSpeedKph;
+            else if (units == 0) speed = cartypeinfo_specs(ct)->TopSpeedMph;
         }
         // Each figure is translated before its unit, as retail calls them.
         value = trId(h, speed);
         flailer_printf(c->screen, OBJ_TOP_SPEED, "%s%s %s", value,
                        plus ? "+" : "",
                        trId(h, units != 0 ? LANG_KPH : LANG_MPH));
-        value = trId(h, ct->pCarSpecs ? ct->pCarSpecs->ZeroTo60 : 0);
+        value = trId(h, ct->pCarSpecs ? cartypeinfo_specs(ct)->ZeroTo60 : 0);
         flailer_printf(c->screen, OBJ_ZERO_TO_60, "%s%s %s", value,
                        plus ? "-" : "", trId(h, LANG_SECONDS));
-        value = trId(h, ct->pCarSpecs ? ct->pCarSpecs->BHP : 0);
+        value = trId(h, ct->pCarSpecs ? cartypeinfo_specs(ct)->BHP : 0);
         flailer_printf(c->screen, OBJ_BHP, "%s%s %s", value,
                        plus ? "+" : "", trId(h, LANG_BHP));
         flailer_printf(c->screen, OBJ_CLASS, "%d", ct->CarClass + 1);
@@ -1382,7 +1384,7 @@ static void updateNebula(CarSelector* c)
         m.v3.z = NEBULA_Z;
         m.v3.w = 1.0f;
         e->LocalWorld = m;
-        d = e->EmitterData;
+        d = acid_emitter_data(e);
         if (d == NULL) continue;
         key = &d->ColourMatrix.v0;
         for (k = 0; k < 4; k++) {

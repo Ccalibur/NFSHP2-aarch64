@@ -449,7 +449,7 @@ float contact_find_contact_time(Contact *c)
 void find_wafer_normal(bVector3 *out, TrackPolygonCollisionBody *t,
                        DynamicCollisionBody *d)
 {
-    const VCFace *face = t->Static.Body.pPoly->pFaces;
+    const VCFace *face = vc_poly_faces(t->Static.Body.pPoly);
     bVector3 n, *p;
 
     n.x = face->Plane.CompressedNormal[0];

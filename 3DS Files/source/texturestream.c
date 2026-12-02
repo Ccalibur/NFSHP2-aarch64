@@ -66,18 +66,7 @@ static LoadedTextureData *ltd(bNode *n)
 // host that runs the checker has wider pointers, and gets the same table.
 static void record_from_disc(TextureInfo *t, const uint8_t *d)
 {
-    t->Node.next = (bNode *)(uintptr_t)bchunk_u32(d);
-    t->Node.prev = (bNode *)(uintptr_t)bchunk_u32(d + 4);
-    // DebugName to ScrollTimeStep, 128 bytes.
-    memcpy((uint8_t *)t + offsetof(TextureInfo, DebugName), d + 8, 128);
-    t->pTexturePack = (TexturePack *)(uintptr_t)bchunk_u32(d + 136);
-    t->pImageParent = (TextureInfo *)(uintptr_t)bchunk_u32(d + 140);
-    t->ImageData = (uint8_t *)(uintptr_t)bchunk_u32(d + 144);
-    t->PaletteData = (uint8_t *)(uintptr_t)bchunk_u32(d + 148);
-    t->pActiveTexture = (void *)(uintptr_t)bchunk_u32(d + 152);
-    t->pStackedActiveTexture = (void *)(uintptr_t)bchunk_u32(d + 156);
-    memcpy(&t->PaletteVramAddress, d + 160, 2);
-    memcpy(&t->ImageVramAddress, d + 162, 2);
+    memcpy(t, d, sizeof(TextureInfo));
 }
 
 // The port's one check, which the image hasn't: that the table the

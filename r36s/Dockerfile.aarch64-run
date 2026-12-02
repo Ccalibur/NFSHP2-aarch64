@@ -1,0 +1,12 @@
+FROM nfshp2-r36s-build AS build
+FROM debian:12-slim
+ENV DEBIAN_FRONTEND=noninteractive
+RUN dpkg --add-architecture arm64 \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends \
+        qemu-user libc6:arm64 libegl1:arm64 libgles2:arm64 \
+        libegl-mesa0:arm64 libgl1-mesa-dri:arm64 libasound2:arm64 \
+        libdrm2:arm64 libgbm1:arm64 libudev1:arm64 python3 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /opt/r36s /opt/r36s
+WORKDIR /card

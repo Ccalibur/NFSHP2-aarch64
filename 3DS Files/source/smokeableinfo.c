@@ -10,7 +10,7 @@
 #include "bchunk.h"
 #include "terraintype.h"
 
-bNode             SmokeableInfoList = { &SmokeableInfoList, &SmokeableInfoList };
+bNode32           SmokeableInfoList;
 SmokeableSpawner *pSmokeableSpawners;
 int32_t           NumSmokeableSpawners;
 
@@ -32,11 +32,9 @@ void smokeableinfo_memory_image_load(SmokeableInfo *si)
 {
     int32_t t = terrain_match_hash(si->TerrainTypeHash);
 
-    si->AnchorEmitterList.next = &si->AnchorEmitterList;
-    si->AnchorEmitterList.prev = &si->AnchorEmitterList;
-    si->DynamicEmitterList.next = &si->DynamicEmitterList;
+    bnode32_init_head(&si->AnchorEmitterList);
+    bnode32_init_head(&si->DynamicEmitterList);
     si->TheTerrainType = t;
-    si->DynamicEmitterList.prev = &si->DynamicEmitterList;
 }
 
 // The records start at the payload's first sixteen-byte boundary; the
@@ -58,27 +56,24 @@ int smokeable_loader(uint8_t *chunk)
     if (type == 0x00034026u) {
         int32_t  n, i, k;
         uint8_t *data = chunk_records(chunk, &n);
-        bNode   *it;
+        bNode32 *it;
 
         for (i = 0; i < n; i++) {
             SmokeableInfo *si =
                 (SmokeableInfo *)(void *)(data + i * sizeof(SmokeableInfo));
-            bNode *tail = SmokeableInfoList.prev;
 
-            tail->next = &si->Node;
-            SmokeableInfoList.prev = &si->Node;
-            si->Node.prev = tail;
-            si->Node.next = &SmokeableInfoList;
+            bnode32_add_tail(&SmokeableInfoList, &si->Node);
             smokeableinfo_memory_image_load(si);
         }
-        for (it = SmokeableInfoList.next; it != &SmokeableInfoList;
-             it = it->next) {
+        bnode32_ensure(&SmokeableInfoList);
+        for (it = bnode32_next(&SmokeableInfoList); it != &SmokeableInfoList;
+             it = bnode32_next(it)) {
             SmokeableInfo *si = (SmokeableInfo *)(void *)it;
 
             for (k = 0; k < 4; k++)
                 if (si->ChildNameHashes[k] != 0)
-                    si->pChildren[k] =
-                        find_smokeable_info(si->ChildNameHashes[k]);
+                    si->pChildren[k] = p32_of(
+                        find_smokeable_info(si->ChildNameHashes[k]));
         }
         return 1;
     }
@@ -99,11 +94,9 @@ int smokeable_unloader(uint8_t *chunk)
         uint8_t *data = chunk_records(chunk, &n);
 
         for (i = 0; i < n; i++) {
-            bNode *node = (bNode *)(void *)(data + i * sizeof(SmokeableInfo));
-            bNode *next = node->next, *prev = node->prev;
+            bNode32 *node = (bNode32 *)(void *)(data + i * sizeof(SmokeableInfo));
 
-            prev->next = next;
-            next->prev = prev;
+            bnode32_remove(node);
         }
         return 1;
     }
@@ -117,9 +110,11 @@ int smokeable_unloader(uint8_t *chunk)
 
 SmokeableInfo *find_smokeable_info(uint32_t hash)
 {
-    bNode *n;
+    bNode32 *n;
 
-    for (n = SmokeableInfoList.next; n != &SmokeableInfoList; n = n->next)
+    bnode32_ensure(&SmokeableInfoList);
+    for (n = bnode32_next(&SmokeableInfoList); n != &SmokeableInfoList;
+         n = bnode32_next(n))
         if (((SmokeableInfo *)(void *)n)->NameHash == hash)
             return (SmokeableInfo *)(void *)n;
     return NULL;

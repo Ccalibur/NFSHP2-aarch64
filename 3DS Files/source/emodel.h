@@ -29,12 +29,12 @@
 // an animation that starts running; LoaderSolidList (esolid.c) fills the
 // pointers, and everything else is the renderer's.
 typedef struct eSolid {
-    bNode     Node;                         //   0  on SolidList
+    bNode32   Node;                         //   0  on SolidList
     uint32_t  NameHash;                     //   8
     uint32_t  Version;                      //  12
     char      Name[24];                     //  16
     uint32_t  ExternalRigidAnimationNameHash;   //  40
-    void     *pVertexAnimator;              //  44
+    uint32_t  pVertexAnimator;              //  44  eVertexAnimator *
     uint16_t  Flags;                        //  48
     uint16_t  StripFlags;                   //  50
     int16_t   NumStrips;                    //  52
@@ -46,23 +46,21 @@ typedef struct eSolid {
     bVector4  AABBMax;                      //  80
     bMatrix4  PivotMatrix;                  //  96
     int32_t   AnimationTreeNumNodes;        // 160  eAnimationTree
-    void     *pAnimationTreeNodes;          // 164
-    uint8_t  *pRigidAnimation;              // 168
+    uint32_t  pAnimationTreeNodes;          // 164  eAnimationTreeNode *
+    uint32_t  pRigidAnimation;              // 168  uint8_t * / eRigidAnimation *
     int16_t   NumTextureTableEntries;       // 172
     int16_t   NumLightMaterials;            // 174
-    void     *StripEntryTable;              // 176
-    void     *StripEntryDataStart;          // 180
-    void     *pTextureTable;                // 184
-    void     *LightMaterialTable;           // 188
+    uint32_t  StripEntryTable;              // 176  eStripEntry *
+    uint32_t  StripEntryDataStart;          // 180  uint8_t *
+    uint32_t  pTextureTable;                // 184  eTextureTable *
+    uint32_t  LightMaterialTable;           // 188  eLightMaterialEntry *
 } eSolid;                                   // 192
 
-#if UINTPTR_MAX == 0xFFFFFFFFu
 typedef char emodel_layout_check[
     (sizeof(eSolid) == 192 && offsetof(eSolid, NameHash) == 8
      && offsetof(eSolid, AABBMin) == 64 && offsetof(eSolid, PivotMatrix) == 96
      && offsetof(eSolid, pRigidAnimation) == 168
      && offsetof(eSolid, LightMaterialTable) == 188) ? 1 : -1];
-#endif
 
 // eFindSolid(unsigned int), 0x0010b1f8: the first eSolid on SolidList
 // with that name, or NULL.

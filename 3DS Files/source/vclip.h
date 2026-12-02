@@ -61,6 +61,7 @@
 #include "bmatrix.h"
 #include "bvector.h"
 #include "espresso.h"
+#include "p32.h"
 
 typedef struct VCFeature {
     int8_t Type;               // 0
@@ -80,38 +81,38 @@ typedef struct VCVoronoiPlane {
     uint16_t   Padding;        //  0
     uint8_t    _pad2[2];       //  2
     VCPlane    Plane;          //  4
-    VCFeature *Neighbor;       // 20
+    uint32_t   Neighbor;       // 20  VCFeature *
 } VCVoronoiPlane;              // 24
 
 typedef struct VCVertex {
     VCFeature       Feature;               //  0
     uint16_t        Padding;               //  2
     float           CompressedPosition[3]; //  4
-    VCVoronoiPlane *pPlanes;               // 16
+    uint32_t        pPlanes;               // 16  VCVoronoiPlane *
 } VCVertex;                                // 20
 
 typedef struct VCEdge {
     VCFeature       Feature;                //  0
     int16_t         CompressedDirection[3]; //  2
-    VCVoronoiPlane *pPlanes;                //  8
+    uint32_t        pPlanes;                //  8  VCVoronoiPlane *
 } VCEdge;                                   // 12
 
 typedef struct VCFace {
     VCFeature       Feature;   //  0
     uint8_t         _pad2[2];  //  2
     VCPlane         Plane;     //  4
-    VCVoronoiPlane *pPlanes;   // 20
+    uint32_t        pPlanes;   // 20  VCVoronoiPlane *
 } VCFace;                      // 24
 
 typedef struct VCPolyhedronNode {
-    struct VCPolyhedron *next; // 0
-    struct VCPolyhedron *prev; // 4
+    uint32_t next;             // 0  VCPolyhedron *
+    uint32_t prev;             // 4  VCPolyhedron *
 } VCPolyhedronNode;            // 8
 
 typedef struct VCPolyhedron {
     VCPolyhedronNode Link;                 //  0  bTNode<VCPolyhedron>
     int32_t          DynamicallyAllocated; //  8
-    void            *pCaffeineObj;         // 12
+    uint32_t         pCaffeineObj;         // 12  void *
     int16_t          NumVertices;          // 16
     int16_t          NumEdges;             // 18
     int16_t          NumFaces;             // 20
@@ -120,11 +121,44 @@ typedef struct VCPolyhedron {
     int16_t          MaxEdges;             // 26
     int16_t          MaxFaces;             // 28
     int16_t          MaxPlanes;            // 30
-    VCVertex        *pVertices;            // 32
-    VCEdge          *pEdges;               // 36
-    VCFace          *pFaces;               // 40
-    VCVoronoiPlane  *pPlanes;              // 44
+    uint32_t         pVertices;            // 32  VCVertex *
+    uint32_t         pEdges;               // 36  VCEdge *
+    uint32_t         pFaces;               // 40  VCFace *
+    uint32_t         pPlanes;              // 44  VCVoronoiPlane *
 } VCPolyhedron;                            // 48
+
+static inline VCFeature *vc_neighbor(const VCVoronoiPlane *pl)
+{
+    return (VCFeature *)p32_ptr(pl->Neighbor);
+}
+static inline VCVoronoiPlane *vc_vertex_planes(const VCVertex *v)
+{
+    return (VCVoronoiPlane *)p32_ptr(v->pPlanes);
+}
+static inline VCVoronoiPlane *vc_edge_planes(const VCEdge *e)
+{
+    return (VCVoronoiPlane *)p32_ptr(e->pPlanes);
+}
+static inline VCVoronoiPlane *vc_face_planes(const VCFace *f)
+{
+    return (VCVoronoiPlane *)p32_ptr(f->pPlanes);
+}
+static inline VCVertex *vc_poly_vertices(const VCPolyhedron *p)
+{
+    return (VCVertex *)p32_ptr(p->pVertices);
+}
+static inline VCEdge *vc_poly_edges(const VCPolyhedron *p)
+{
+    return (VCEdge *)p32_ptr(p->pEdges);
+}
+static inline VCFace *vc_poly_faces(const VCPolyhedron *p)
+{
+    return (VCFace *)p32_ptr(p->pFaces);
+}
+static inline VCVoronoiPlane *vc_poly_planes(const VCPolyhedron *p)
+{
+    return (VCVoronoiPlane *)p32_ptr(p->pPlanes);
+}
 
 typedef struct VCTransform {
     bMatrix4 Matrix;           // 0
@@ -173,25 +207,25 @@ typedef struct VCWitness {
 #ifndef VCLIP_NO_ASSERT
 typedef char vclip_layout_check[
     (sizeof(VCFeature) == 2 && sizeof(VCPlane) == 16
-     && VC_AT(VCVoronoiPlane, Plane, 4, 0)
-     && VC_AT(VCVoronoiPlane, Neighbor, 20, 1)
-     && VC_SIZE(VCVoronoiPlane, 24, 1)
-     && VC_AT(VCVertex, CompressedPosition, 4, 0)
-     && VC_AT(VCVertex, pPlanes, 16, 0)
-     && VC_SIZE(VCVertex, 20, 1)
-     && VC_AT(VCEdge, CompressedDirection, 2, 0)
-     && VC_AT(VCEdge, pPlanes, 8, 0)
-     && VC_SIZE(VCEdge, 12, 1)
-     && VC_AT(VCFace, Plane, 4, 0)
-     && VC_AT(VCFace, pPlanes, 20, 1)
-     && VC_SIZE(VCFace, 24, 1)
-     && VC_AT(VCPolyhedron, DynamicallyAllocated, 8, 2)
-     && VC_AT(VCPolyhedron, pCaffeineObj, 12, 3)
-     && VC_AT(VCPolyhedron, NumVertices, 16, 4)
-     && VC_AT(VCPolyhedron, MaxPlanes, 30, 4)
-     && VC_AT(VCPolyhedron, pVertices, 32, 4)
-     && VC_AT(VCPolyhedron, pPlanes, 44, 7)
-     && VC_SIZE(VCPolyhedron, 48, 8)
+     && offsetof(VCVoronoiPlane, Plane) == 4
+     && offsetof(VCVoronoiPlane, Neighbor) == 20
+     && sizeof(VCVoronoiPlane) == 24
+     && offsetof(VCVertex, CompressedPosition) == 4
+     && offsetof(VCVertex, pPlanes) == 16
+     && sizeof(VCVertex) == 20
+     && offsetof(VCEdge, CompressedDirection) == 2
+     && offsetof(VCEdge, pPlanes) == 8
+     && sizeof(VCEdge) == 12
+     && offsetof(VCFace, Plane) == 4
+     && offsetof(VCFace, pPlanes) == 20
+     && sizeof(VCFace) == 24
+     && offsetof(VCPolyhedron, DynamicallyAllocated) == 8
+     && offsetof(VCPolyhedron, pCaffeineObj) == 12
+     && offsetof(VCPolyhedron, NumVertices) == 16
+     && offsetof(VCPolyhedron, MaxPlanes) == 30
+     && offsetof(VCPolyhedron, pVertices) == 32
+     && offsetof(VCPolyhedron, pPlanes) == 44
+     && sizeof(VCPolyhedron) == 48
      && sizeof(VCTransform) == 64
      && VC_AT(VCTransformedFeature, Head, 16, 1)
      && VC_AT(VCTransformedFeature, Edge, 48, 1)
